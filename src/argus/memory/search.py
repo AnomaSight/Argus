@@ -60,8 +60,9 @@ MPS_GROUP = 128  # MPS top-k is slow on long rows; select per group of columns f
 # Peak working memory of one (query_chunk, bank_chunk) step in units of its float32 distance
 # block; the rerank gather is counted separately. Measured with `python -m argus.memory.search`
 # (fresh process per size, 784 queries x 65,536-row chunks, hazelnut and ISP-AD m100 banks):
-# 1.2-1.6 on CPU (macOS, ru_maxrss; rerank 0: 1.46). MPS only reports whole allocator heaps,
-# so it cannot be measured there. 2.0 leaves headroom.
+# 1.06 on a Colab T4 (torch.cuda.max_memory_allocated, exact), 1.12 on Colab's Linux CPU
+# (VmHWM), 1.2-1.6 on the Mac's CPU (ru_maxrss). MPS only reports whole allocator heaps, so it
+# cannot be measured there. 2.0 leaves headroom.
 OVERHEAD = 2.0
 CPU_BUDGET_MB = 512  # CPU and MPS (unified memory, shared with the GPU)
 CUDA_BUDGET_FRACTION = 0.25  # of torch.cuda.mem_get_info()'s free memory ...
