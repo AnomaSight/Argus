@@ -18,10 +18,8 @@ import argparse
 import importlib.util
 import json
 import platform
-import resource
 import subprocess
 import sys
-import threading
 import time
 from pathlib import Path
 
@@ -33,6 +31,7 @@ from argus.data.transforms import image_transform, load_image
 from argus.features.backbone import Backbone, available_devices, device_name
 from argus.features.patch_features import DIM, patch_features
 from argus.utils import config
+from argus.utils.memory import cpu_peak, sync
 
 _REF = config.REPO_ROOT / "tests" / "_patchcore_reference.py"
 _spec = importlib.util.spec_from_file_location("_patchcore_reference", _REF)
@@ -65,13 +64,6 @@ def compare(a: torch.Tensor, b: torch.Tensor) -> dict:
     }
 
 
-def sync(dev: torch.device) -> None:
-    if dev.type == "cuda":
-        torch.cuda.synchronize(dev)
-    elif dev.type == "mps":
-        torch.mps.synchronize()
-
-
 def ms_per_image(net, x: torch.Tensor, reps: int) -> float:
     dev = x.device
     patch_features(net, x)  # warm-up
@@ -81,53 +73,6 @@ def ms_per_image(net, x: torch.Tensor, reps: int) -> float:
         patch_features(net, x)
     sync(dev)
     return (time.perf_counter() - t0) * 1000 / (reps * len(x))
-
-
-def _linux_status(field: str) -> int:
-    """``VmRSS`` (current) or ``VmHWM`` (high-water) of this process in bytes."""
-    for line in Path("/proc/self/status").read_text().splitlines():
-        if line.startswith(f"{field}:"):
-            return int(line.split()[1]) * 1024  # reported in kB
-    raise OSError(f"{field} not in /proc/self/status")
-
-
-def cpu_peak(fn) -> tuple[int, int, str]:
-    """(resident bytes before, peak resident bytes during ``fn()``, method).
-
-    macOS: ``ru_maxrss`` (bytes); the batch-1 warm-up stays below the batch-16 peak. Linux:
-    ``ru_maxrss`` already holds the high-water mark of loading torch and the weights, so it
-    would hide the call. Instead reset the mark with ``/proc/self/clear_refs`` and read
-    ``VmHWM`` after the call; if the reset is not allowed, sample ``VmRSS`` every 2 ms.
-    """
-    if platform.system() != "Linux":
-        base = resource.getrusage(resource.RUSAGE_SELF).ru_maxrss
-        fn()
-        return base, resource.getrusage(resource.RUSAGE_SELF).ru_maxrss, "ru_maxrss"
-    base = _linux_status("VmRSS")
-    try:
-        Path("/proc/self/clear_refs").write_text("5")  # 5: reset VmHWM to the current RSS
-        reset = _linux_status("VmHWM") <= base * 1.05
-    except OSError:
-        reset = False
-    if reset:
-        fn()
-        return base, _linux_status("VmHWM"), "VmHWM after clear_refs"
-    peak, done = base, threading.Event()
-
-    def watch():
-        nonlocal peak
-        while not done.is_set():
-            peak = max(peak, _linux_status("VmRSS"))
-            done.wait(0.002)
-
-    watcher = threading.Thread(target=watch, daemon=True)
-    watcher.start()
-    try:
-        fn()
-    finally:
-        done.set()
-        watcher.join()
-    return base, max(peak, _linux_status("VmRSS")), "VmRSS sampled every 2 ms"
 
 
 def probe_memory(device: str, size: int) -> dict:
