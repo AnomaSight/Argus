@@ -19,24 +19,43 @@ const LABELS: Record<string, string> = {
   bank_mb: "Bank MB",
   ms_per_image: "ms / image",
   setup_s: "Setup s",
+  perturbation: "Perturbation",
+  severity: "Severity",
+  exceeds_at: "Exceeds at",
+  clearly_breaks_at: "Clearly breaks at",
+  max_severity: "Max severity",
+  fpr_at_max: "FPR at max",
 };
 
 const DATASETS: Record<string, string> = { mvtec_ad: "MVTec AD", isp_ad: "ISP-AD" };
 
 // Decimals per column; rates, AUROC and tau default to 3.
-const DECIMALS: Record<string, number> = { seed: 0, seeds: 0, bank_mb: 2, ms_per_image: 1, setup_s: 1 };
+const DECIMALS: Record<string, number> = {
+  seed: 0,
+  seeds: 0,
+  severity: 0,
+  exceeds_at: 0,
+  clearly_breaks_at: 0,
+  max_severity: 0,
+  bank_mb: 2,
+  ms_per_image: 1,
+  setup_s: 1,
+};
 
 const fmt = (c: Cell, col = "") =>
   c === null ? "–" : typeof c === "string" ? c : c.toFixed(DECIMALS[col] ?? 3);
 
-/** "mvtec_ad/hazelnut/memory_sweep_alpha0.05" -> title, subtitle, FPR target. */
+/** "mvtec_ad/hazelnut/memory_sweep_alpha0.05" or "stress/mvtec_ad/hazelnut/stress_alpha0.05_breaks"
+ * -> title, subtitle, FPR target. */
 export function describe(name: string) {
-  const m = name.match(/^([^/]+)\/([^/]+)\/memory_sweep_alpha([\d.]+)(_seeds)?$/);
+  const m = name.match(/^(stress\/)?([^/]+)\/([^/]+)\/(memory_sweep|stress)_alpha([\d.]+)(_seeds|_breaks)?$/);
   if (!m) return { title: name, sub: "", alpha: null };
-  const alpha = Number(m[3]);
+  const alpha = Number(m[5]);
+  const what = m[4] === "stress" ? "Stress test: " : "";
+  const view = { _seeds: ", each seed", _breaks: ", first severity over the target", "": ", mean over seeds" }[m[6] ?? ""];
   return {
-    title: `${DATASETS[m[1]] ?? m[1]} · ${m[2]}`,
-    sub: `FPR target ${+(alpha * 100).toFixed(2)}%${m[4] ? ", each seed" : ", mean over seeds"}`,
+    title: `${what}${DATASETS[m[2]] ?? m[2]} · ${m[3]}`,
+    sub: `FPR target ${+(alpha * 100).toFixed(2)}%${view}`,
     alpha,
   };
 }
