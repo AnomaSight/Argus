@@ -29,4 +29,4 @@ Colab's preinstalled CUDA torch is kept (only lower bounds are pinned). Keep `AR
 docker compose up --build   # then open http://localhost:8080
 ```
 
-Needs only a clone and an `artifacts/` folder holding `banks/`, the clean runs' `scores/**/thresholds/` and `results/` (for example the shared Drive folder); it is mounted read-only. If it lives elsewhere, run with `ARGUS_DEMO_ARTIFACTS=/path/to/artifacts`. Without banks the API serves its stand-in models. The image uses CPU torch; `backend/Dockerfile` says how to build a GPU one.
+Needs only a clone and an `artifacts/` folder holding `banks/`, the clean runs' `scores/**/thresholds/` and `results/` (for example the shared Drive folder); it is mounted read-only. If it lives elsewhere, run with `ARGUS_DEMO_ARTIFACTS=/path/to/artifacts`. A bank is offered only once its run has a threshold for the demo's target (`ARGUS_ALPHA`, default 0.05); `argus report` fits them. The image uses CPU torch; `backend/Dockerfile` says how to build a GPU one.

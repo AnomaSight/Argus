@@ -146,8 +146,8 @@ jobs:
         run: npm test --if-present
 
   # Builds both images and smoke-tests the running demo through nginx, as an examiner would
-  # reach it. Without banks the backend serves its stub models, which is enough to check the
-  # wiring (proxy, routes, read-only artifacts mount).
+  # reach it. CI has no banks, so /models is an empty list; that is enough to check the wiring
+  # (proxy, routes, read-only artifacts mount).
   docker:
     needs: changes
     if: needs.changes.outputs.docker == 'true'
@@ -162,7 +162,7 @@ jobs:
           curl -fsS http://localhost:8080/ | grep -q 'id="root"'
           curl -fsS http://localhost:8080/results | grep -q 'id="root"'
           curl -fsS http://localhost:8080/api/health | grep -q '"ok"'
-          curl -fsS http://localhost:8080/api/models | python3 -c "import json, sys; assert json.load(sys.stdin)"
+          curl -fsS http://localhost:8080/api/models | python3 -c "import json, sys; assert json.load(sys.stdin) == []"
           curl -fsS http://localhost:8080/api/results | python3 -c "import json, sys; assert isinstance(json.load(sys.stdin), list)"
       - name: Container logs
         if: failure()
