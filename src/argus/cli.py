@@ -1,7 +1,7 @@
 """The ``argus`` command. Each task adds its own subcommand; A1.2 adds ``splits``; P1.5 adds
 ``fake-scores``; P2.3 adds ``check-scores``; P2.2 adds ``report``; A1.4 adds ``features``;
 A2.3 adds ``banks``; A2.6 adds ``run``; A2.7 adds ``baseline-report``; A3.1 adds
-``run-summary``.
+``run-summary``; A4.1 adds ``review-zone``.
 
 argus splits --dataset {mvtec_ad,isp_ad} [--category NAME ...] [--seeds N ...]
              [--data-dir DIR] [--out-dir DIR] [--force] [--check]
@@ -13,6 +13,8 @@ argus run EXPERIMENT --dataset {mvtec_ad,isp_ad} [--category NAME ...] [--seeds 
           [--settings ...] [--stages ...] [--device D] [--force] [--dry-run] [--scores-dir DIR]
 argus baseline-report --dataset mvtec_ad [--category NAME ...] [--artifacts DIR]
 argus run-summary --dataset {mvtec_ad,isp_ad} [--category NAME ...] [--scores-dir DIR] [--out MD]
+argus review-zone --dataset D --category C [--alpha A ...] [--ratio R ...] [--delta D]
+                  [--artifacts DIR]
 """
 
 from __future__ import annotations
@@ -430,6 +432,45 @@ def cmd_spatial_lift(args) -> int:
     return 0
 
 
+def cmd_review_zone(args) -> int:
+    from argus.calibration import review_zone as rz
+    from argus.calibration.tolerance import CalibrationSizeError
+    from argus.evaluation.report import find_runs, load_targets
+    from argus.evaluation.schema_check import assert_valid
+
+    targets, delta = load_targets()
+    alphas, delta = args.alpha or targets, args.delta or delta
+    ratios = args.ratio or rz.load_review_config()[0]
+    artifacts = args.artifacts or config.artifacts_dir()
+    runs = find_runs(artifacts, args.dataset, args.category)
+    if not runs:
+        print(f"error: no runs under {artifacts / 'scores' / args.dataset / args.category}",
+              file=sys.stderr)  # fmt: skip
+        return 1
+    skipped: dict[float, list] = {}
+    n = 0
+    for run in runs:
+        assert_valid(run)
+        calib = rz.read_calib_scores(run)  # calib rows only; no score is printed
+        for alpha in alphas:
+            for ratio in ratios:
+                try:
+                    zone = rz.fit_review_zone(calib, alpha, ratio, delta)
+                except CalibrationSizeError as e:
+                    skipped.setdefault(alpha, []).append(e)
+                    break
+                rz.save_review_zone(zone, run)
+                n += 1
+                print(f"{run.parent.name} {run.name} alpha {alpha:g} r {ratio:g}: rank "
+                      f"{zone.rank}, rank_low {zone.rank_low}, "
+                      f"empty band: {'yes' if zone.empty else 'no'}")  # fmt: skip
+    for alpha, errs in skipped.items():
+        print(f"warning: alpha={alpha:g}: skipped {len(errs)} of {len(runs)} runs: {errs[0]}",
+              file=sys.stderr)  # fmt: skip
+    print(f"{n} review-zone file(s) written under {len(runs)} run(s)")
+    return 0
+
+
 def build_parser() -> argparse.ArgumentParser:
     ap = argparse.ArgumentParser(prog="argus", description="Argus command line")
     sub = ap.add_subparsers(dest="command", required=True, metavar="COMMAND")
@@ -614,6 +655,19 @@ def build_parser() -> argparse.ArgumentParser:
     rs.add_argument("--scores-dir", type=Path, help="default: $ARGUS_ARTIFACTS_DIR/scores")
     rs.add_argument("--out", type=Path, help="also write the markdown table here")
     rs.set_defaults(func=cmd_run_summary)
+
+    rz = sub.add_parser("review-zone", help="fit review bands on calib rows and save them (A4.1)")
+    rz.add_argument("--dataset", required=True)
+    rz.add_argument("--category", required=True)
+    rz.add_argument(
+        "--alpha", nargs="+", type=float, help="default: configs/experiments/fpr_targets.yaml"
+    )
+    rz.add_argument(
+        "--ratio", nargs="+", type=float, help="default: configs/experiments/review_zone.yaml"
+    )
+    rz.add_argument("--delta", type=float, help="default: from fpr_targets.yaml (0.05)")
+    rz.add_argument("--artifacts", type=Path, help="default: $ARGUS_ARTIFACTS_DIR")
+    rz.set_defaults(func=cmd_review_zone)
     return ap
 
 

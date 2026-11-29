@@ -1,0 +1,6 @@
+# Review-zone band rule (A4.1), fixed before any evaluation or test row of a study run was read.
+# See docs/experiment_protocol.md "Review zone (A4.1)". Never tuned on results (rule 4).
+# tau_low = Wilks threshold at ratio * alpha on the same calib scores; tau_high = 2 * tau - tau_low.
+# alpha and delta come from fpr_targets.yaml.
+ratios: [1, 1.5, 2, 3]   # 1 = no band (the two-way rule)
+demo_ratio: 2            # the band the demo serves (P4.4); not chosen from A4.2's results

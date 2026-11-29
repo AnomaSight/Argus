@@ -176,11 +176,50 @@ All metrics are computed per run (setting × seed) at each target by `argus repo
 
 ## Review zone (A4.1)
 
-A three-way decision (good, review, defect) with a band around τ, fitted on calibration scores only. Its band rule is written here by A4.1 before any test result is looked at, and rule 4 above applies to it.
+A three-way decision (good, review, defect) with a band around τ, fitted on calibration scores only (`argus.calibration.review_zone`, rule `wilks-low-mirror-high-v1`). The rule below was written by A4.1 before any evaluation or test score of a study run was read.
+
+- **The rule:** for one run, a target α with its τ = `fit_threshold(calib, α, δ)` (rank k, see "Calibration") and a width ratio r ≥ 1:
+  - `tau_low` = the Wilks threshold at the looser target r·α on the same `calib` scores and δ: `tau_low = s(k_low)`, with k_low = `wilks_rank(m, r·α, δ)`.
+  - `tau_high = tau + (tau − tau_low)`: the lower edge mirrored about τ.
+  - **Verdict (C5):** `good` if `score ≤ tau_low`, `defect` if `score > tau_high`, otherwise `review`. Strict comparisons, as in C4. At r = 1 both edges equal τ, which is the two-way rule `score > tau`.
+- **What it guarantees,** under the same assumption as τ (calibration and new good images are independent draws from the same conditions):
+  - **G1:** good images sent straight to `defect` (`score > tau_high`) are at most **α** of good images, with probability ≥ 1 − δ. `tau_high ≥ tau`, so the edge inherits τ's guarantee.
+  - **G2:** good images not auto-accepted (`score > tau_low`: `review` or `defect`) are at most **r·α**, with probability ≥ 1 − δ. This bounds the review load from good images.
+  - Each holds at 95%; both together at ≥ 90% (union bound).
+  - **No guarantee on defects.** Calibration holds no defects; how many misses and false alarms the band catches is what A4.2 measures.
+- **Why this rule:**
+  - **The lower edge is where a guarantee is possible.** τ sits at rank 96–150, so 95–149 calibration scores lie below it; k_low lands at ranks 78–150 (table below).
+  - **The upper edge cannot be guaranteed by ranks at these m.** Above τ there are only 0–8 calibration scores (m − k). A stricter Wilks target α/r falls below `min_alpha(m)` (0.0295 at m = 100, 0.0198 at m = 150), so no rank supports it, in 6 of the 15 (m, α, r) cells with r ∈ {1.5, 2, 3}, and at every r for α = 2%; elsewhere it lands at most 4 ranks below the largest calibration score (rank m − 4 to m). Rank offsets above τ hit the same wall. Mirroring keeps a real band above τ, where false alarms sit, without claiming anything the data cannot support, and keeps G1.
+  - **Calibration-only and scale-free.** Both edges move with any positive affine rescaling of the scores (`a·s + b`, a > 0), which matters because the memory settings change the score scale. It also matches the frontend, which shifts both edges by the same amount when the τ slider moves.
+  - **Rejected:** a stricter Wilks target or rank offsets for the upper edge (degenerate, above); fixed score offsets (not scale-free); anything fitted on defects or on evaluation rows (rule 4; calibration has no defects).
+- **Grid** (`configs/experiments/review_zone.yaml`): r ∈ {1, 1.5, 2, 3}, at every target of `fpr_targets.yaml` and δ = 0.05. r = 1 is the no-band row. `demo_ratio = 2` is the band the demo serves (P4.4); it is fixed here and not chosen from A4.2's results.
+  - `ratio < 1` or `ratio·α ≥ 1` raises `ValueError`. A (run, α) that τ cannot support (α = 2% on MVTec AD) raises `CalibrationSizeError` and is skipped with a warning, as for τ.
+  - **Degenerate cells are reported, not patched.** At m = 150, α = 2%, r = 1.5, k_low = 150 equals τ's rank, so the band is empty.
+- **Ranks** (`wilks_rank`, δ = 0.05): τ's rank k → k_low at r = 1.5, 2, 3.
+
+  | m | α | k | k_low, r = 1.5 | r = 2 | r = 3 |
+  |---|---|---|---|---|---|
+  | 100 (MVTec AD) | 0.10 | 96 | 92 | 87 | 78 |
+  | 100 | 0.05 | 99 | 98 | 96 | 92 |
+  | 150 (ISP-AD) | 0.10 | 142 | 135 | 129 | 115 |
+  | 150 | 0.05 | 148 | 145 | 142 | 135 |
+  | 150 | 0.02 | 150 | 150 (empty band) | 149 | 146 |
+
+- **Files:** `argus review-zone` fits every run × target × ratio from `calib` rows only and saves `thresholds/review_alpha{α:g}_delta{δ:g}_r{r:g}.json` (C4). A4.2 calls `load_review_zone` before it reads any evaluation row (rule 2); it refuses stale files, another rule, and a τ that disagrees with the run's C4 threshold file.
+- **A4.2's measures** (`band_outcome`), fixed here so nothing about how the band is judged is chosen after results exist:
+  - **Rows:** normals are every `label = 0` row in `eval_normal` and `test` (the FPR rows); defects are every `label = 1` row in `test` (the recall rows). On ISP-AD the point-defect subset is reported too, as for recall.
+  - **Errors at τ:** a false alarm is a normal with `score > tau` (fp); a miss is a defect with `score ≤ tau` (fn).
+  - **Counts:** `fp_caught` (normals with `tau < score ≤ tau_high`), `fn_caught` (defects with `tau_low < score ≤ tau`), `normals_reviewed` and `defects_reviewed` (rows in the band), `fp_left` (normals > `tau_high`), `fn_left` (defects ≤ `tau_low`). Always `fp = fp_caught + fp_left` and `fn = fn_caught + fn_left`.
+  - **Rates:** false alarms caught `fp_caught / fp`, misses caught `fn_caught / fn`, errors caught `(fp_caught + fn_caught) / (fp + fn)` (each NaN when its denominator is 0); normal and defect review rates; remaining FPR `fp_left / n_normal` and remaining miss rate `fn_left / n_defect`. Every rate over a whole group (normals or defects) has a 95% Wilson interval.
+  - **Review load is reported per group as the headline,** because it does not depend on prevalence. The evaluation sets are 27–54% defects (hazelnut 70 of 201, screw 119 of 220, ISP-AD 74–96 of 274–296; table above), far more than a production line. A pooled share of all items reviewed is reported only beside it, labelled with the split's defect share.
+  - **Over seeds:** mean with min–max, and the envelope of the per-seed Wilson intervals, as in "Aggregation over seeds".
+- **Rule 4 applies:** the ratios, the mirroring and `demo_ratio` are fixed here and not changed after any result.
 
 ## Change log
 
 **First score file: 2026-11-29, A2.8 (#29).** `argus run` at `main` `b2cc7bd3e2c38afa1b53f31844efe9c9ec59cd3d` wrote `scores/mvtec_ad/hazelnut/{m100,m10,m1,aso}/seed20260801`. Everything above was fixed before it (rule 1). Any later change is logged below with its date and reason. The review-zone band rule (A4.1) is still to be written, before any test result is looked at.
+
+**Review-zone band rule: 2026-11-30, A4.1 (#43).** Written at `main` `364ea25f4ee0590aa4bdf2cd81e9ad6811d7516f`. No FPR, recall, AUROC or other metric of the study's score files had been read, and no `eval_normal` or `test` score had been looked at. A2.8 and A3.1 checked structure only: `argus report` was run on temporary copies of the run folders, which were deleted afterwards. Only file layout and ranges were checked (for example that every metric cell is finite and in [0, 1], and min ≤ mean ≤ max), and no metric value was printed or read. A2.7's paper-comparison baseline (rule 6) reported image and pixel AUROC on MVTec AD's test images from separate full-training-set banks. No score distribution near any τ was examined, and the rule above was not derived from it.
 
 Changes to this protocol after the first score file exists. None yet.
 
