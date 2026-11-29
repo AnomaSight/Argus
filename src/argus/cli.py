@@ -1,6 +1,7 @@
 """The ``argus`` command. Each task adds its own subcommand; A1.2 adds ``splits``; P1.5 adds
 ``fake-scores``; P2.3 adds ``check-scores``; P2.2 adds ``report``; A1.4 adds ``features``;
-A2.3 adds ``banks``; A2.6 adds ``run``; A2.7 adds ``baseline-report``.
+A2.3 adds ``banks``; A2.6 adds ``run``; A2.7 adds ``baseline-report``; A3.1 adds
+``run-summary``.
 
 argus splits --dataset {mvtec_ad,isp_ad} [--category NAME ...] [--seeds N ...]
              [--data-dir DIR] [--out-dir DIR] [--force] [--check]
@@ -11,6 +12,7 @@ argus banks --dataset {mvtec_ad,isp_ad} [--category NAME ...] [--seed N ...]
 argus run EXPERIMENT --dataset {mvtec_ad,isp_ad} [--category NAME ...] [--seeds N ...]
           [--settings ...] [--stages ...] [--device D] [--force] [--dry-run] [--scores-dir DIR]
 argus baseline-report --dataset mvtec_ad [--category NAME ...] [--artifacts DIR]
+argus run-summary --dataset {mvtec_ad,isp_ad} [--category NAME ...] [--scores-dir DIR] [--out MD]
 """
 
 from __future__ import annotations
@@ -334,6 +336,24 @@ def cmd_run(args) -> int:
     return 1 if failed else 0
 
 
+def cmd_run_summary(args) -> int:
+    from argus.pipeline.summary import run_summary, to_markdown
+
+    scores = args.scores_dir or config.artifacts_dir() / "scores"
+    try:
+        df = run_summary(scores, args.dataset, args.category)
+    except (FileNotFoundError, ValueError) as e:
+        print(f"error: {e}", file=sys.stderr)
+        return 1
+    text = to_markdown(df, f"Run summary: {args.dataset}")
+    print(text)
+    if args.out:
+        args.out.parent.mkdir(parents=True, exist_ok=True)
+        args.out.write_text(text)
+        print(_show(args.out))
+    return 0
+
+
 def cmd_baseline_report(args) -> int:
     from argus.evaluation.baseline import build_baseline_report
 
@@ -515,6 +535,13 @@ def build_parser() -> argparse.ArgumentParser:
     bl.add_argument("--data-dir", type=Path, help="masks; default $ARGUS_DATA_DIR")
     bl.add_argument("--config", type=Path, help="default: configs/datasets/<dataset>.yaml")
     bl.set_defaults(func=cmd_baseline_report)
+
+    rs = sub.add_parser("run-summary", help="costs of every run, from run.json only (A3.1)")
+    rs.add_argument("--dataset", required=True, choices=verify.DATASETS)
+    rs.add_argument("--category", nargs="+", help="default: every category with runs")
+    rs.add_argument("--scores-dir", type=Path, help="default: $ARGUS_ARTIFACTS_DIR/scores")
+    rs.add_argument("--out", type=Path, help="also write the markdown table here")
+    rs.set_defaults(func=cmd_run_summary)
     return ap
 
 
