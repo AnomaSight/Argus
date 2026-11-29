@@ -1,0 +1,16 @@
+# Pipeline defaults (A2.6). Merged in this order, each layer overriding the one before:
+#   this file <- configs/datasets/{dataset}.yaml <- the experiment config <- CLI overrides.
+# The protocol (docs/experiment_protocol.md) fixes everything under `scoring` except batch_size.
+
+device: auto                 # scoring and features; ARGUS_DEVICE applies (C3 semantics)
+settings: [m100, m10, m1, aso]
+features: {batch_size: null, workers: 4}
+banks: {device: auto}        # greedy; on a Mac, cpu is ~3x faster than mps (A2.1)
+scoring:                     # protocol constants: checked against the code, not free knobs
+  k: 1
+  reweight_b: null           # PatchCore Eq. 7 off (protocol D1)
+  sigma: 4
+  feature_storage: float16
+  batch_size: 32             # images per scoring step; speed only
+timing: {warmup: 5, images: 30}   # ms_per_image: batch 1, synchronised, first `warmup` excluded
+outputs: {scores: scores}    # under the artifacts dir

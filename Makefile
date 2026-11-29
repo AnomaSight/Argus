@@ -2,7 +2,7 @@
 # Override with: make install PYTHON=/path/to/python
 PYTHON ?= $(if $(wildcard .venv/bin/python),.venv/bin/python,python3)
 
-.PHONY: help venv install test lint format api web data-isp data-mvtec splits check-splits features banks
+.PHONY: help venv install test lint format api web data-isp data-mvtec splits check-splits features banks run
 
 help:
 	@echo "make venv     create .venv (local laptops)"
@@ -18,6 +18,7 @@ help:
 	@echo "make check-splits             validate the existing split manifests"
 	@echo "make features                 fill the per-image feature cache for both datasets"
 	@echo "make banks                    build the four memory banks for every category and seed"
+	@echo "make run EXP=... DATASET=...  features -> banks -> scores (CATEGORY=, SEEDS= optional)"
 
 venv:
 	python3 -m venv .venv
@@ -67,3 +68,8 @@ features:
 
 banks:
 	$(PYTHON) -m argus.cli banks --dataset mvtec_ad && $(PYTHON) -m argus.cli banks --dataset isp_ad
+
+EXP ?= configs/experiments/memory_sweep.yaml
+run:
+	@test -n "$(DATASET)" || (echo "usage: make run DATASET=mvtec_ad [EXP=...] [CATEGORY=...] [SEEDS=...]" && exit 2)
+	$(PYTHON) -m argus.cli run $(EXP) --dataset $(DATASET) $(if $(CATEGORY),--category $(CATEGORY)) $(if $(SEEDS),--seeds $(SEEDS))

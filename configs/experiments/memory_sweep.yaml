@@ -1,0 +1,5 @@
+# The memory sweep (A3.x): every memory setting on the C1 splits.
+# Settings, seeds and the ASO rule are fixed in docs/experiment_protocol.md (Memory settings).
+name: memory_sweep
+split: c1
+settings: [m100, m10, m1, aso]

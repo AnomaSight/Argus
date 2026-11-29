@@ -124,11 +124,20 @@ class PatchCoreDetector:
         for start in range(0, len(images), batch_size):
             chunk = images[start : start + batch_size]
             x = torch.stack([self._transform(im) for im in chunk]).to(self._device)
-            feats, grid = patch_features(self._net, x)
-            scores, maps = score_images(as_stored(feats), grid, self._bank, self._size)
+            scores, maps = self._score_tensor(x)
             all_scores.append(scores)
             all_maps.append(maps)
         return np.concatenate(all_scores), np.concatenate(all_maps)
+
+    def _score_tensor(
+        self, x: torch.Tensor, *, reweight_b: int | None = None
+    ) -> tuple[np.ndarray, np.ndarray]:
+        """Preprocessed (B, 3, H, W) on the device -> scores and heatmaps (internal).
+
+        The detector's whole scoring path after preprocessing; A2.6 times exactly this for
+        C2's ``ms_per_image``. ``reweight_b`` is only for non-protocol pipeline runs."""
+        feats, grid = patch_features(self._net, x)
+        return score_images(as_stored(feats), grid, self._bank, self._size, reweight_b=reweight_b)
 
 
 def load_detector(path: str | Path, device: str = "auto") -> Detector:
