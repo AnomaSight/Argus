@@ -25,28 +25,28 @@ import numpy as np
 from argus.data import splits, verify
 from argus.features.cache import FeatureCache
 from argus.memory.aso import DEFAULT, NORMALISATIONS, aso
+from argus.memory.bank import setting_sizes, support_features
 from argus.memory.greedy_coreset import greedy_coreset
 from argus.utils import config
 
 
-def support_images(dataset: str, category: str, seed: int, all_train: bool, data_dir: Path):
-    """(image_ids, paths): the C1 support rows, or every train/good image with --all-train."""
-    if all_train:
-        recs = splits.list_images(dataset, category, data_dir)
-        recs = [r for r in recs if "/train/good/" in r.path]
-        return [r.image_id for r in recs], [r.path for r in recs]
-    path = splits.manifest_path(config.artifacts_dir(), dataset, category, seed)
-    rows = [r for r in splits.read_manifest(path) if r["role"] == "support"]
-    return [r["image_id"] for r in rows], [r["path"] for r in rows]
+def support(dataset: str, category: str, seed: int, cache, args, data_dir: Path):
+    """(image ids, (N, D) features): the C1 support rows (``bank.support_features``), or every
+    train/good image with --all-train (diagnostic only)."""
+    if not args.all_train:
+        s = support_features(dataset, category, seed, cache=cache)
+        return s.image_ids, s.features
+    recs = splits.list_images(dataset, category, data_dir)
+    recs = [r for r in recs if "/train/good/" in r.path]
+    feats = cache.get_features([r.image_id for r in recs], [r.path for r in recs])
+    return [r.image_id for r in recs], feats.reshape(-1, feats.shape[-1])
 
 
 def run(dataset, category, seed, cache, args, data_dir) -> dict:
-    ids, paths = support_images(dataset, category, seed, args.all_train, data_dir)
-    feats = cache.get_features(ids, paths)
-    support = feats.reshape(-1, feats.shape[-1])
-    n = len(support)
-    k10 = int(0.1 * n)
-    c = greedy_coreset(support, k10, seed, device=args.device)
+    ids, feats = support(dataset, category, seed, cache, args, data_dir)
+    n = len(feats)
+    k10 = setting_sizes(n)["m10"]
+    c = greedy_coreset(feats, k10, seed, device=args.device)
     results = {norm: aso(c.d, n, normalisation=norm) for norm in NORMALISATIONS}
     out = args.out / dataset / category / f"seed{seed}{'-all-train' if args.all_train else ''}"
     results[DEFAULT].save_curve(out / "curve.csv")
