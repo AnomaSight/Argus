@@ -74,3 +74,10 @@ def test_cli_writes_a_table_per_target(fake_run, capsys):
     assert (out / "memory_sweep_alpha0.1.csv").exists()
     assert (out / "memory_sweep_alpha0.05.md").exists()
     assert not (out / "memory_sweep_alpha0.02.csv").exists()  # 100 calib < 149
+
+
+def test_isp_ad_style_run_without_test_goods(fake_run):
+    """ISP-AD's test role holds only defects; AUROC takes its goods from eval_normal."""
+    run = fake_run(n_test_good=0)
+    calibrate(run, 0.05, 0.05)
+    assert 0.5 < evaluate(run, 0.05, 0.05)["image_auroc"] <= 1.0

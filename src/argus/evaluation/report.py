@@ -89,7 +89,7 @@ def evaluate(run_dir: Path, alpha: float, delta: float, data_dir: Path | None = 
         "recall": op.recall,
         "recall_ci_low": op.recall_ci[0],
         "recall_ci_high": op.recall_ci[1],
-        "image_auroc": image_auroc(test.score, test.label),
+        "image_auroc": image_auroc(df.score, df.label),  # same rows as FPR/recall
         "pixel_auroc": pixel_auroc,
         "pro": pro,
         **{k: info[k] for k in COSTS},
