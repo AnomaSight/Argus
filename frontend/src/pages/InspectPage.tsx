@@ -1,11 +1,13 @@
 import { useEffect, useRef, useState, type CSSProperties } from "react";
 
-import { getModels, inspect, USE_MOCK } from "../api/client";
-import type { InspectResponse, ModelInfo } from "../api/types";
+import { getModels, inspect } from "../api/client";
+import { decideVerdict, type InspectResponse, type ModelInfo } from "../api/types";
 import ImageUpload from "../components/ImageUpload";
+import ThresholdSlider from "../components/ThresholdSlider";
 import VerdictBadge from "../components/VerdictBadge";
 
 const SETTING_NAMES: Record<string, string> = { m100: "100% memory", m10: "10% memory", m1: "1% memory", aso: "ASO" };
+const DATASETS: Record<string, string> = { mvtec_ad: "MVTec AD", isp_ad: "ISP-AD" };
 
 // The machine: the image enters on the left, is cut into an N x N grid of patches, the patches
 // fly into the memory bank, come out on the right, reassemble, and the heatmap and verdict
@@ -54,6 +56,8 @@ export default function InspectPage() {
   const [phase, setPhase] = useState<Phase>("idle");
   const [offsets, setOffsets] = useState<Offset[]>([]);
   const [error, setError] = useState("");
+  const [heat, setHeat] = useState(1); // heatmap opacity over the input, once it has landed
+  const [tau, setTau] = useState(0); // the slider's cut-off; reset to the calibrated tau per result
   const inPanel = useRef<HTMLDivElement>(null);
   const core = useRef<HTMLDivElement>(null);
   const outPanel = useRef<HTMLDivElement>(null);
@@ -114,6 +118,10 @@ export default function InspectPage() {
     };
   }, [file, modelId]);
 
+  useEffect(() => {
+    if (result) setTau(result.tau);
+  }, [result]);
+
   // Bring the verdict into view once it lands.
   useEffect(() => {
     if (phase === "done") verdictRef.current?.scrollIntoView({ behavior: "smooth", block: "nearest" });
@@ -137,6 +145,12 @@ export default function InspectPage() {
 
   const model = models.find((m) => m.model_id === modelId);
   const running = phase !== "idle";
+  // The verdict follows the slider with C5's rule; a review band moves with tau.
+  const shift = result ? tau - result.tau : 0;
+  const band = result?.review_band
+    ? { tau_low: result.review_band.tau_low + shift, tau_high: result.review_band.tau_high + shift }
+    : null;
+  const verdict = result ? decideVerdict(result.score, tau, band) : null;
   const stage = ["machine", `phase-${phase}`, ...pastClasses(phase)].join(" ");
   const animating = running && phase !== "done";
   const tileBg = result ? `url(data:image/png;base64,${result.input_png_base64})` : "none";
@@ -158,14 +172,19 @@ export default function InspectPage() {
           <select id="model" value={modelId} onChange={(e) => setModelId(e.target.value)}>
             {models.map((m) => (
               <option key={m.model_id} value={m.model_id}>
-                {m.category}, {SETTING_NAMES[m.setting] ?? m.setting}, seed {m.seed}
+                {DATASETS[m.dataset] ?? m.dataset} · {m.category} · {SETTING_NAMES[m.setting] ?? m.setting} · seed{" "}
+                {m.seed}
               </option>
             ))}
           </select>
         </div>
       </header>
 
-      <section className={stage} aria-label="Inspection machine">
+      <section
+        className={stage}
+        style={{ "--heat": heat } as CSSProperties}
+        aria-label="Inspection machine"
+      >
         {/* Input */}
         <div className="bay bay-in">
           <p className="bay-label">Input</p>
@@ -247,22 +266,43 @@ export default function InspectPage() {
           </div>
           {result && phase === "done" && (
             <div className="verdict-block" ref={verdictRef}>
-              <VerdictBadge verdict={result.verdict} />
+              <VerdictBadge verdict={verdict!} />
               <dl className="stats">
                 <dt>Score</dt>
                 <dd>{result.score.toFixed(3)}</dd>
-                <dt>Threshold τ</dt>
+                <dt>Calibrated τ</dt>
                 <dd>{result.tau.toFixed(3)}</dd>
                 <dt>Rule</dt>
                 <dd>defect if score &gt; τ</dd>
                 <dt>Latency</dt>
                 <dd>{result.latency_ms.toFixed(1)} ms</dd>
               </dl>
+              <ThresholdSlider
+                tau={tau}
+                calibrated={result.tau}
+                score={result.score}
+                range={result.heatmap_range}
+                alpha={model?.alpha ?? null}
+                onChange={setTau}
+              />
               <div className="legend" aria-label={`Heatmap scale from ${result.heatmap_range[0]} to ${result.heatmap_range[1]}`}>
                 <span>{result.heatmap_range[0].toFixed(2)}</span>
                 <span className="legend-bar" />
                 <span>{result.heatmap_range[1].toFixed(2)}</span>
               </div>
+              <label className="opacity">
+                <span>Heatmap</span>
+                <input
+                  type="range"
+                  min={0}
+                  max={1}
+                  step={0.05}
+                  value={heat}
+                  onChange={(e) => setHeat(+e.target.value)}
+                  aria-valuetext={`${Math.round(heat * 100)}% opacity`}
+                />
+                <span>{Math.round(heat * 100)}%</span>
+              </label>
             </div>
           )}
         </div>
@@ -280,9 +320,8 @@ export default function InspectPage() {
       </section>
 
       {error && <p className="error" role="alert">{error}</p>}
-      {USE_MOCK && (
-        <p className="fine">Sample data: scores and heatmaps are generated in the browser until the trained models are served.</p>
-      )}
+      {/* Remove once P3.2 serves trained banks through argus.load_detector(). */}
+      <p className="fine">Scores come from a stand-in detector until the trained memory banks are served.</p>
     </main>
   );
 }

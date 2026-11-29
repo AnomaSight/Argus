@@ -147,6 +147,8 @@ select {
 .phase-done .preview { opacity: 0.3; filter: grayscale(1); transition: opacity 0.6s ease; }
 .heat { opacity: 0; filter: blur(14px); transition: opacity 1.2s ease-in, filter 1.5s var(--settle); mix-blend-mode: screen; }
 .past-heat .heat { opacity: 1; filter: blur(0); }
+/* Once landed, the opacity slider drives it directly. */
+.phase-done .heat { opacity: var(--heat, 1); transition: opacity 0.12s linear; }
 .waiting { position: absolute; inset: 0; display: grid; place-items: center; font-family: var(--mono); font-size: 13px; color: var(--ink-3); }
 
 /* Patches. Each tile shows its slice of the model's 224 x 224 input view. */
@@ -243,6 +245,39 @@ select {
 .stats { margin: 22px 0 0; display: grid; grid-template-columns: auto 1fr; gap: 10px 28px; font-family: var(--mono); font-size: 13px; }
 .stats dt { color: var(--ink-3); } .stats dd { margin: 0; font-variant-numeric: tabular-nums; }
 .legend { margin-top: 18px; display: flex; align-items: center; gap: 10px; font-family: var(--mono); font-size: 11px; color: var(--ink-3); }
+.threshold { margin-top: 24px; padding-top: 18px; border-top: 1px solid var(--line); font-family: var(--mono); font-size: 12px; color: var(--ink-3); }
+.threshold-head { display: flex; align-items: baseline; gap: 12px; }
+.threshold-value { color: var(--ink); font-size: 15px; font-variant-numeric: tabular-nums; }
+.threshold-reset { all: unset; margin-left: auto; cursor: pointer; color: var(--ink-2); text-decoration: underline; text-underline-offset: 3px; }
+.threshold-reset:hover { color: var(--ink); }
+.threshold-reset:focus-visible { outline: 2px solid var(--ink); outline-offset: 3px; }
+.threshold-track { position: relative; margin-top: 12px; height: 22px; }
+.threshold-track::before { content: ""; position: absolute; left: 0; right: 0; top: 8px; height: 6px; border-radius: 3px;
+  background: linear-gradient(90deg, var(--good) 0 var(--t), var(--defect) var(--t) 100%); opacity: 0.7; }
+.threshold-track input { position: absolute; inset: 0; width: 100%; height: 22px; margin: 0; background: transparent; z-index: 2;
+  -webkit-appearance: none; appearance: none; cursor: pointer; }
+.threshold-track input::-webkit-slider-runnable-track { height: 22px; background: transparent; }
+.threshold-track input::-moz-range-track { height: 22px; background: transparent; }
+.threshold-track input::-webkit-slider-thumb { -webkit-appearance: none; width: 14px; height: 22px; border-radius: 4px;
+  background: var(--ink); box-shadow: 0 0 0 3px rgba(17, 17, 17, 0.8); }
+.threshold-track input::-moz-range-thumb { width: 14px; height: 22px; border: 0; border-radius: 4px; background: var(--ink);
+  box-shadow: 0 0 0 3px rgba(17, 17, 17, 0.8); }
+.threshold-track input:focus-visible { outline: none; }
+.threshold-track input:focus-visible::-webkit-slider-thumb { outline: 2px solid var(--ink); outline-offset: 3px; }
+.threshold-track input:focus-visible::-moz-range-thumb { outline: 2px solid var(--ink); outline-offset: 3px; }
+.threshold-track .mark { position: absolute; top: 3px; width: 2px; height: 16px; margin-left: -1px; border-radius: 1px; pointer-events: none; z-index: 1; }
+.mark.calibrated, .dot.calibrated { background: var(--ink); }
+.mark.score { top: 6px; width: 8px; height: 8px; margin-left: -4px; border-radius: 50%; background: var(--review); }
+.dot { display: inline-block; width: 7px; height: 7px; border-radius: 50%; margin: 0 4px 0 10px; vertical-align: 0; }
+.dot.score { background: var(--review); }
+.dot.calibrated { border-radius: 1px; width: 2px; height: 10px; }
+.threshold-scale { display: flex; justify-content: space-between; margin-top: 6px; font-size: 11px; }
+.threshold-note { margin-top: 10px; font-size: 12px; line-height: 1.5; color: var(--ink-2); max-width: 46ch; }
+.verdict-block .threshold { animation: rise 0.5s var(--settle) 0.55s both; }
+.opacity { margin-top: 16px; display: flex; align-items: center; gap: 12px; font-family: var(--mono); font-size: 12px; color: var(--ink-3); }
+.opacity input { flex: 1; accent-color: var(--ink); }
+.opacity span:last-child { min-width: 4ch; text-align: right; font-variant-numeric: tabular-nums; }
+.verdict-block .opacity { animation: rise 0.5s var(--settle) 0.45s both; }
 .legend-bar { flex: 1; height: 6px; border-radius: 3px; background: linear-gradient(90deg, rgba(215, 38, 61, 0), #d7263d, #ff9a2e, #fff3a8); }
 
 @media (max-width: 860px) {
@@ -351,6 +386,23 @@ table { width: 100%; border-collapse: collapse; font-size: 15px; font-variant-nu
 th { text-align: left; font-family: var(--mono); font-size: 12px; font-weight: 400; color: var(--ink-3); padding: 10px 16px 10px 0; border-bottom: 1px solid var(--line); white-space: nowrap; }
 td { padding: 12px 16px 12px 0; border-bottom: 1px solid rgba(255, 255, 255, 0.06); }
 td.num, th.num { text-align: right; }
+.table-block header { display: flex; flex-wrap: wrap; align-items: baseline; gap: 6px 14px; }
+.table-sub { font-family: var(--mono); font-size: 12px; color: var(--ink-3); }
+th button { all: unset; cursor: pointer; display: inline-flex; gap: 4px; }
+th button:hover { color: var(--ink); }
+th button:focus-visible { outline: 2px solid var(--ink); outline-offset: 3px; border-radius: 2px; }
+.sort-mark { display: inline-block; width: 1ch; }
+td small { display: block; margin-top: 3px; font-family: var(--mono); font-size: 11px; color: var(--ink-3); white-space: nowrap; }
+td.over { color: var(--review); }
+td.breaks { color: var(--defect); }
+.per-seed { margin-top: 10px; padding: 0 28px; }
+.per-seed summary { cursor: pointer; font-family: var(--mono); font-size: 12px; color: var(--ink-3); width: max-content; }
+.per-seed summary:hover { color: var(--ink); }
+.per-seed .table-block { margin-top: 10px; }
+.key { display: flex; flex-wrap: wrap; gap: 8px 22px; margin-top: 28px; }
+.key span::before { content: ""; display: inline-block; width: 8px; height: 8px; border-radius: 50%; margin-right: 8px; }
+.key .over::before { background: var(--review); }
+.key .breaks::before { background: var(--defect); }
 
 @media (prefers-reduced-motion: reduce) {
   html { scroll-behavior: auto; }

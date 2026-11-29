@@ -1,6 +1,8 @@
 # Experiment protocol
 
-The full protocol (seeds, FPR targets, confidence, fair-test rules) is written in task 0.5. This file currently holds the dataset decisions from task 0.4.
+Every rule of the study, fixed before any score file exists (task 0.5). The datasets, splits and downloads come first (0.4, A1.1, A1.2); the method, calibration, metrics and fair-test rules follow from "Memory settings" on. Contracts C1–C5 in `docs/architecture.md` give the file formats; this file says what is run and how it is judged.
+
+**The study in one line:** for each dataset, category and seed, build one PatchCore memory bank at four sizes, fit a distribution-free threshold on held-out good images, and check whether the promised false-positive rate still holds and what recall it costs as memory shrinks.
 
 ## Datasets, categories and split sizes (0.4)
 
@@ -102,3 +104,84 @@ Generated with numpy 2.5.5 (Python 3.14). numpy guarantees the bit stream of `de
 | isp_ad | ASM | 20260803 | 300 | 150 | 200 | 74 | `090740b7878d7321938157b391c06c227f9fb446c3d3fc600ae638a9154f5eb0` |
 
 `test` is identical across seeds: MVTec AD's whole original test set (hazelnut 40 good + 70 defect, screw 41 + 119), and ISP-AD's defects only (points + area). Because ISP-AD draws from the pooled goods, a large share of its 650 split images come from `test/good`: about 80% for ASM, 50% for LSM-2 and 30% for LSM-1, in proportion to the pool. Every role is drawn from the same pool, so calibration and evaluation normals stay exchangeable, which is what the Wilks threshold needs.
+
+## Memory settings and what is held fixed
+
+The memory setting is the only thing that changes within a dataset. Four settings per run (C2 `{setting}`):
+
+| Setting | Memory bank |
+|---|---|
+| `m100` | Every support patch, no sampling. |
+| `m10` | The first 10% of the greedy coreset order. |
+| `m1` | The first 1% of the same order. |
+| `aso` | The first k* patches of the same order, k* chosen by ASO. |
+
+- **One greedy run per (dataset, category, seed).** Greedy k-centre selection on a seeded random projection to 128 dimensions, run to 10% and recording the order and the coverage distance d(k) at every step (A2.1). `m1` and `aso` are prefixes of that order, so the three sampled banks are nested and differ only in size.
+- **ASO (A2.2).** k* minimises √(k̃² + d̃²) over 1 ≤ k ≤ k₁₀, with both axes rescaled to [0, 1] (min-max): k̃ = (k − 1) / (k₁₀ − 1) and d̃ = (d(k) − d(k₁₀)) / (d_first − d(k₁₀)), where d_first is the first finite d (d(2), since d(1) = ∞). ASO therefore picks a size of at most 10%. This is not the paper's Eq. 6 as written (d̃ = d(k) / d(k₁₀)), which on our curves picks about half of the 10% bank (k*/k₁₀ ≈ 0.56 hazelnut, 0.47 screw) instead of the paper's reported 0.168 and 0.130; min-max gives 0.15 and 0.13 (see the change log). `aso(..., normalisation="d10")` keeps Eq. 6 for comparison. The normalisation is fixed here; it is not tuned on any result.
+- **Held fixed for every setting:**
+  - Backbone: WideResNet-50-2 with torchvision's ImageNet weights (`IMAGENET1K_V1`), frozen.
+  - Features: layers 2 and 3, 3 × 3 local average, layer 3 upsampled to layer 2's grid, pooled to 1,024 dimensions (A1.3). 28 × 28 patches at 224 input, 32 × 32 at 256.
+  - Preprocessing: MVTec AD uses the `patchcore` preset (resize 256, centre-crop 224); ISP-AD uses `deng` (resize to 256 × 256, no crop), as in Deng.
+  - Search: exact Euclidean nearest neighbour in float32 (A1.5). No approximate search, because calibration relies on exact scores.
+  - Score: each patch's distance to its single nearest memory patch; the image score is the largest patch score. No neighbourhood reweighting (PatchCore's Eq. 7), on both datasets, so one scoring rule covers both and matches Deng's setup.
+  - Heatmap: patch scores upsampled bilinearly to input size, then Gaussian smoothing with σ = 4.
+  - Support images: the C1 `support` role. The paper-comparison baseline on the full training set (A2.7) is a separate sanity check and is not part of the study.
+
+## Calibration
+
+- **Rule (C4):** Wilks' one-sided distribution-free tolerance threshold, as in Deng. τ is the k-th smallest of the m calibration scores, with k the smallest rank for which P(Binomial(m, 1 − α) ≤ k − 1) ≥ 1 − δ. If calibration and new good images come from the same conditions, then with probability at least 1 − δ the true FPR of the rule is at most α.
+- **Confidence:** δ = 0.05 (95%) everywhere.
+- **Targets:** α = 10%, 5% and 2% (`configs/experiments/fpr_targets.yaml`). A target is run only where m ≥ the minimum size: 29, 59 and 149 images. MVTec AD (m = 100) therefore gets 10% and 5%; ISP-AD (m = 150) gets all three.
+- **Decision rule:** an image is flagged as a defect if and only if `score > tau`, strictly, everywhere (metrics, backend, review zone).
+- **What τ is fitted on:** only the `calib` scores of the same run. One τ per (dataset, category, setting, seed, target), saved as a C4 threshold file before any evaluation row is read.
+
+## Metrics
+
+All metrics are computed per run (setting × seed) at each target by `argus report` (P2.2).
+
+| Metric | Rows | Notes |
+|---|---|---|
+| FPR, with 95% Wilson interval | Every `label = 0` row in `eval_normal` and `test` | MVTec AD: 131 (hazelnut) and 101 (screw) images; ISP-AD: 200. The primary outcome: is FPR ≤ α? |
+| Recall, with 95% Wilson interval | Every `label = 1` row in `test` | On ISP-AD, recall for point defects alone is also reported, to compare with Deng, whose recall counts point defects only. |
+| Image AUROC | The same rows as FPR and recall | Threshold-free ranking. ISP-AD's `test` holds only defects, so the good images come from `eval_normal`; using the same rows on MVTec AD keeps one definition. It is not the papers' test-set-only AUROC; A2.7 makes that comparison. |
+| Pixel AUROC | Every pixel of every `test` image with a mask, plus test goods | Masks go through the run's preset with nearest resampling (C2). Defects without a mask are left out of both pixel metrics. |
+| PRO | As pixel AUROC | MVTec AD reference definition: 8-connected regions weigh equally, integrated to pixel FPR 0.3 and divided by 0.3. |
+| Bank size (MiB) | — | `bank_mb` from `run.json`. |
+| Time per image (ms) | — | `ms_per_image`: preprocessed tensor to score plus heatmap, batch size 1, first 5 images excluded (C2). |
+| Setup time (s) | — | `setup_s`: greedy selection time to reach the bank's size; 0 for `m100` (C2). |
+
+## Aggregation over seeds
+
+- Each table row is one (dataset, category, setting, target). Its metrics are the **mean over the three seeds** with the **minimum and maximum** beside it.
+- The FPR and recall intervals shown are the **envelope** of the per-seed Wilson intervals (lowest lower bound, highest upper bound). Counts are not pooled across seeds, because every seed shares the same `test` images.
+- Every per-seed number is published too (`*_seeds.csv`), so no result exists only as an average.
+- A setting **meets** a target when its mean FPR is ≤ α. It **clearly breaks** the target when a seed's Wilson lower bound is above α. On MVTec AD the intervals are about 8–9 points wide (see "Precision limit"), so a difference between settings smaller than that is reported as not resolved, not as a finding.
+
+## Fair-test rules
+
+1. **Everything above is fixed before the first score file.** Settings, backbone, preprocessing, ASO rule, targets, δ, metrics and aggregation do not change after results are seen. If one has to change (for example a bug fix), the change, its date and its reason go in the change log below, and every affected table is regenerated.
+2. **The test set is locked in code.** `fit_threshold` only ever receives `calib` rows. Evaluation code calls `load_threshold` before it reads any `eval_normal` or `test` row and stops if the threshold file is missing or stale (C4). No τ can be fitted or refitted after looking at evaluation scores.
+3. **One threshold per setting per seed per target.** No threshold is shared, picked or adjusted across settings or seeds.
+4. **Nothing is tuned on evaluation or test images:** not the memory sizes, the ASO normalisation, σ, the layers or the review band.
+5. **Every result is reported,** including settings that break a target, targets skipped for too few calibration images, and null results (for example no visible effect of memory on hazelnut).
+6. **The paper-comparison baseline is kept apart.** A2.7 (full training set) only checks that the implementation reproduces published AUROC. Its numbers are never mixed into the study's tables.
+
+## Stress tests (P3.4, P4.1)
+
+- **Question:** does a τ calibrated on clean images keep its FPR promise when imaging conditions drift?
+- **Data:** MVTec AD, every category, setting and seed. Only `eval_normal` and `test` images are perturbed; calibration images never are.
+- **Perturbations:** brightness, contrast, Gaussian blur and JPEG compression, five severities each (`configs/experiments/stress.yaml`, P2.4). They are applied to the original image before preprocessing, and they are deterministic.
+- **Scoring:** the clean run's memory bank and the clean run's τ (C2 stress folders). τ is never refitted on perturbed images.
+- **Reported:** FPR and recall with Wilson intervals at every severity, the first severity where mean FPR exceeds α, the first where a Wilson lower bound exceeds α (a clear break), and whether smaller banks break earlier.
+
+## Review zone (A4.1)
+
+A three-way decision (good, review, defect) with a band around τ, fitted on calibration scores only. Its band rule is written here by A4.1 before any test result is looked at, and rule 4 above applies to it.
+
+## Change log
+
+Changes to this protocol after the first score file exists. None yet.
+
+Before the first score file:
+
+- **2026-11-29, ASO normalisation (A2.2, D1): Eq. 6 as written → min-max on both axes.** Measured on support-set greedy curves only (no score file existed). With Eq. 6, k*/k₁₀ was 0.563 / 0.591 / 0.577 on hazelnut and 0.474 / 0.473 / 0.478 on screw (seeds 20260801–03), against ASO Table 2's 0.168 and 0.130; an official-style sampler, all 391 hazelnut train images and no projection left it unchanged (0.54–0.56). Min-max gives 0.160 / 0.145 / 0.148 and 0.130 / 0.123 / 0.128, which is k* ≈ 1.3–1.6% of the support patches, the auto-sized setting the study plans to compare (about 1–1.7%, about 86% below `m10`). Chosen because it matches the paper's reported sizes; not tuned on any evaluation or test score. WRN-101 and the paper's 10 trials remain untested.

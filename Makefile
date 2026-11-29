@@ -2,7 +2,7 @@
 # Override with: make install PYTHON=/path/to/python
 PYTHON ?= $(if $(wildcard .venv/bin/python),.venv/bin/python,python3)
 
-.PHONY: help venv install test lint format api web data-isp data-mvtec splits check-splits
+.PHONY: help venv install test lint format api web data-isp data-mvtec splits check-splits features
 
 help:
 	@echo "make venv     create .venv (local laptops)"
@@ -16,6 +16,7 @@ help:
 	@echo "make data-mvtec ARCHIVE=PATH  extract MVTec AD from the downloaded archive(s) or URL"
 	@echo "make splits                   write the C1 split manifests (artifacts/splits/)"
 	@echo "make check-splits             validate the existing split manifests"
+	@echo "make features                 fill the per-image feature cache for both datasets"
 
 venv:
 	python3 -m venv .venv
@@ -59,3 +60,6 @@ splits:
 
 check-splits:
 	$(PYTHON) -m argus.cli splits --dataset mvtec_ad --check && $(PYTHON) -m argus.cli splits --dataset isp_ad --check
+
+features:
+	$(PYTHON) -m argus.cli features --dataset mvtec_ad && $(PYTHON) -m argus.cli features --dataset isp_ad
