@@ -13,4 +13,4 @@ scoring:                     # protocol constants: checked against the code, not
   feature_storage: float16
   batch_size: 32             # images per scoring step; speed only
 timing: {warmup: 5, images: 30}   # ms_per_image: batch 1, synchronised, first `warmup` excluded
-outputs: {scores: scores}    # under the artifacts dir
+outputs: {root: "", scores: scores}   # {artifacts}/{root}/{splits,banks,scores}; features stay shared

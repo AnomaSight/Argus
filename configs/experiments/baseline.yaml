@@ -1,0 +1,5 @@
+# A2.7: paper-comparison baseline. Protocol rule 6: kept apart, never in the study's tables.
+name: baseline
+split: full_train
+settings: [m10, m100]
+outputs: {root: baseline, scores: scores}   # -> artifacts/baseline/{splits,banks,scores}

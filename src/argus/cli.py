@@ -1,6 +1,6 @@
 """The ``argus`` command. Each task adds its own subcommand; A1.2 adds ``splits``; P1.5 adds
 ``fake-scores``; P2.3 adds ``check-scores``; P2.2 adds ``report``; A1.4 adds ``features``;
-A2.3 adds ``banks``; A2.6 adds ``run``.
+A2.3 adds ``banks``; A2.6 adds ``run``; A2.7 adds ``baseline-report``.
 
 argus splits --dataset {mvtec_ad,isp_ad} [--category NAME ...] [--seeds N ...]
              [--data-dir DIR] [--out-dir DIR] [--force] [--check]
@@ -10,6 +10,7 @@ argus banks --dataset {mvtec_ad,isp_ad} [--category NAME ...] [--seed N ...]
             [--device auto] [--force] [--artifacts DIR]
 argus run EXPERIMENT --dataset {mvtec_ad,isp_ad} [--category NAME ...] [--seeds N ...]
           [--settings ...] [--stages ...] [--device D] [--force] [--dry-run] [--scores-dir DIR]
+argus baseline-report --dataset mvtec_ad [--category NAME ...] [--artifacts DIR]
 """
 
 from __future__ import annotations
@@ -23,6 +24,8 @@ from pathlib import Path
 
 from argus.data import splits, verify
 from argus.utils import config
+
+BASELINE_EXPERIMENT = config.REPO_ROOT / "configs" / "experiments" / "baseline.yaml"
 
 
 def _show(path: Path) -> str:
@@ -299,7 +302,8 @@ def cmd_banks(args) -> int:
 def cmd_run(args) -> int:
     from argus.pipeline import runner  # torch: lazily
 
-    overrides = {"device": args.device} if args.device else {}
+    # --device applies everywhere: features, scoring and the greedy coreset (banks.device).
+    overrides = {"device": args.device, "banks": {"device": args.device}} if args.device else {}
     try:
         cfg = config.load_run_config(args.experiment, args.dataset, overrides,
                                      dataset_config=args.config)  # fmt: skip
@@ -328,6 +332,23 @@ def cmd_run(args) -> int:
     counts = {k: sum(r.status == k for r in results) for k in ("ran", "done", "planned", "failed")}
     print(f"{len(results)} stage(s): " + ", ".join(f"{n} {k}" for k, n in counts.items() if n))
     return 1 if failed else 0
+
+
+def cmd_baseline_report(args) -> int:
+    from argus.evaluation.baseline import build_baseline_report
+
+    cfg = config.load_run_config(args.experiment, args.dataset, dataset_config=args.config)
+    cats = args.category or list(cfg["categories"])
+    artifacts = args.artifacts or config.artifacts_dir()
+    data_dir = args.data_dir or config.data_dir()
+    try:
+        path = build_baseline_report(artifacts, cats, data_dir, root=cfg["outputs"]["root"])
+    except (FileNotFoundError, ValueError) as e:  # SchemaError is a ValueError
+        print(f"error: {e}", file=sys.stderr)
+        return 1
+    print(path.read_text())
+    print(_show(path))
+    return 0
 
 
 def cmd_stress_report(args) -> int:
@@ -469,7 +490,7 @@ def build_parser() -> argparse.ArgumentParser:
     rn.add_argument("--settings", nargs="+", help="default: the config's (m100 m10 m1 aso)")
     rn.add_argument("--stages", nargs="+", default=["features", "banks", "scores"],
                     help="any of features banks scores")  # fmt: skip
-    rn.add_argument("--device", help="scoring and features (default: the config's, auto)")
+    rn.add_argument("--device", help="features, scoring and greedy (default: the config's, auto)")
     rn.add_argument("--force", action="store_true", help="re-run the selected stages")
     rn.add_argument("--dry-run", action="store_true", help="print the plan, write nothing")
     rn.add_argument("--scores-dir", type=Path, help="default: $ARGUS_ARTIFACTS_DIR/scores")
@@ -481,6 +502,19 @@ def build_parser() -> argparse.ArgumentParser:
     )  # fmt: skip
     rn.add_argument("--config", type=Path, help="default: configs/datasets/<dataset>.yaml")
     rn.set_defaults(func=cmd_run)
+
+    bl = sub.add_parser(
+        "baseline-report",
+        help="paper-comparison table from the full-train baseline runs (A2.7; protocol rule 6)",
+    )
+    bl.add_argument("--dataset", required=True, choices=["mvtec_ad"])
+    bl.add_argument("--category", nargs="+", help="default: every category in the config")
+    bl.add_argument("--experiment", type=Path, default=BASELINE_EXPERIMENT,
+                    help="its outputs.root locates the runs (default: baseline.yaml)")  # fmt: skip
+    bl.add_argument("--artifacts", type=Path, help="default: $ARGUS_ARTIFACTS_DIR")
+    bl.add_argument("--data-dir", type=Path, help="masks; default $ARGUS_DATA_DIR")
+    bl.add_argument("--config", type=Path, help="default: configs/datasets/<dataset>.yaml")
+    bl.set_defaults(func=cmd_baseline_report)
     return ap
 
 

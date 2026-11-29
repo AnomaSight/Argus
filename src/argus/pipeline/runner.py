@@ -3,6 +3,7 @@
 
 from __future__ import annotations
 
+import hashlib
 import logging
 import time
 from collections.abc import Callable, Sequence
@@ -28,9 +29,56 @@ def check_seeds(cfg: dict, seeds: Sequence[int]) -> list[int]:
 
 
 def manifest_for(cfg: dict, artifacts: Path, dataset: str, category: str, seed: int) -> Path:
-    if cfg.get("split", "c1") == "c1":
+    """Where the run's split manifest lives, under ``artifacts`` (the run's root)."""
+    if cfg.get("split", "c1") in paths.SPLITS:
         return splits.manifest_path(artifacts, dataset, category, seed)
-    raise ValueError(f"unknown split {cfg.get('split')!r}")  # A2.7 adds its baseline here
+    raise ValueError(f"unknown split {cfg.get('split')!r}")
+
+
+def prepare_manifest(
+    cfg: dict,
+    artifacts: Path,
+    dataset: str,
+    category: str,
+    seed: int,
+    *,
+    data_dir: Path,
+    dataset_config: Path | None = None,
+    force: bool = False,
+    dry_run: bool = False,
+) -> tuple[Path, list[dict] | None, str]:
+    """The manifest path, plus (rows, status) for a split the runner writes itself.
+
+    C1 manifests come from ``argus splits``: returns (path, None, ""). For ``full_train``
+    (A2.7), the manifest is built from the listed images and written per seed path (the same
+    bytes for every seed) if missing or different; a different existing file is refused
+    without ``force``, as ``argus splits`` does. ``dry_run`` writes nothing and returns the rows
+    so the plan can still be made. Raises FileExistsError on refusal, SplitError or ValueError
+    for bad data.
+    """
+    path = manifest_for(cfg, artifacts, dataset, category, seed)
+    if cfg.get("split", "c1") != "full_train":
+        return path, None, ""
+    rows = splits.make_full_train(dataset, category, data_dir=data_dir,
+                                  config_path=dataset_config)  # fmt: skip
+    problems = splits.check_full_train_manifest(
+        rows, dataset=dataset, category=category, data_dir=data_dir, config_path=dataset_config
+    )
+    if problems:
+        raise splits.SplitError(f"{path}: " + "; ".join(problems))
+    content = splits.manifest_bytes(rows)
+    if path.is_file() and path.read_bytes() == content:
+        return path, rows, "unchanged"
+    if path.is_file() and not force:
+        raise FileExistsError(
+            f"{path} exists with different content; re-splitting invalidates the banks and "
+            "scores built on it. Pass --force only if you mean it"
+        )
+    status = "overwritten (--force)" if path.is_file() else "written"
+    if dry_run:
+        return path, rows, f"would be {status}"
+    splits.write_manifest(rows, path)
+    return path, rows, status
 
 
 def make_cache(cfg: dict, data_dir: Path, features_dir: Path | None = None):
@@ -80,7 +128,10 @@ def run(
     seeds = check_seeds(cfg, seeds or cfg["seeds"])
     artifacts = Path(artifacts) if artifacts else paths.artifacts_dir()
     data_dir = Path(data_dir) if data_dir else paths.data_dir()
-    scores_root = Path(scores_dir) if scores_dir else artifacts / cfg["outputs"]["scores"]
+    # The run's root (A2.7's baseline: artifacts/baseline) holds its splits, banks and scores.
+    # The feature cache is not under it: make_cache follows features_dir(), so it is shared.
+    root = artifacts / cfg["outputs"].get("root", "")
+    scores_root = Path(scores_dir) if scores_dir else root / cfg["outputs"]["scores"]
     cache = cache if cache is not None else make_cache(cfg, data_dir)
     echo(f"argus run {Path(experiment).name}: {dataset} {cats} seeds {seeds} settings "
          f"{cfg['settings']} stages {list(stages)} config {paths.config_digest(cfg)}"
@@ -88,12 +139,26 @@ def run(
     results: list[StageResult] = []
     for cat in cats:
         for seed in seeds:
+            name = f"{dataset}/{cat}/seed{seed}"
+            try:
+                manifest, rows, status = prepare_manifest(
+                    cfg, root, dataset, cat, seed, data_dir=data_dir,
+                    dataset_config=dataset_config, force=force, dry_run=dry_run,
+                )  # fmt: skip
+            except (OSError, ValueError) as e:
+                results.append(StageResult("manifest", name, "?", "failed", error=str(e)))
+                echo(f"{name} {'manifest':8s} FAIL  {e}")
+                continue
+            if status:
+                echo(f"{name} {'manifest':8s} {status}  {manifest}")
             spec = RunSpec(
-                dataset=dataset, category=cat, seed=seed, cfg=cfg, artifacts=artifacts,
-                scores_root=scores_root, data_dir=data_dir, cache=cache,
-                manifest=manifest_for(cfg, artifacts, dataset, cat, seed),
+                dataset=dataset, category=cat, seed=seed, cfg=cfg, artifacts=root,
+                scores_root=scores_root, data_dir=data_dir, cache=cache, manifest=manifest,
                 settings=tuple(cfg["settings"]), dataset_config=dataset_config,
             )  # fmt: skip
+            if rows is not None and not manifest.is_file():  # a dry run's unwritten manifest
+                spec._rows = rows
+                spec._sha = hashlib.sha256(splits.manifest_bytes(rows)).hexdigest()
             for name in [s for s in STAGES if s in stages]:
                 stage = STAGE_OBJECTS[name]
                 t0 = time.perf_counter()
