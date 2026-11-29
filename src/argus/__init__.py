@@ -11,3 +11,7 @@ def __getattr__(name: str):
 
         return getattr(detector, name)
     raise AttributeError(f"module 'argus' has no attribute {name!r}")
+
+
+def __dir__() -> list[str]:
+    return sorted(set(globals()) | set(__all__))
