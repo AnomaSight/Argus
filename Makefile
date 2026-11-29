@@ -2,14 +2,15 @@
 # Override with: make install PYTHON=/path/to/python
 PYTHON ?= $(if $(wildcard .venv/bin/python),.venv/bin/python,python3)
 
-.PHONY: help venv install test lint format api web data-isp data-mvtec splits check-splits features banks run
+.PHONY: help venv install test lint format figures api web data-isp data-mvtec splits check-splits features banks run
 
 help:
 	@echo "make venv     create .venv (local laptops)"
-	@echo "make install  pip install -e '.[api,dev]'"
+	@echo "make install  pip install -e '.[api,dev,figures]'"
 	@echo "make test     run pytest"
 	@echo "make lint     ruff check"
 	@echo "make format   ruff format + import sort"
+	@echo "make figures  every write-up figure into docs/figures/"
 	@echo "make api      backend on :8000 with reload"
 	@echo "make web      frontend dev server on :5173"
 	@echo "make data-isp                 download ISP-AD (unsupervised split, ~426 MB) into data/"
@@ -25,7 +26,7 @@ venv:
 	.venv/bin/python -m pip install --upgrade pip
 
 install:
-	$(PYTHON) -m pip install -e '.[api,dev]'
+	$(PYTHON) -m pip install -e '.[api,dev,figures]'
 
 test:
 	$(PYTHON) -m pytest
@@ -37,6 +38,10 @@ lint:
 format:
 	$(PYTHON) -m ruff check --select I --fix .
 	$(PYTHON) -m ruff format .
+
+# Every write-up figure from artifacts/results/ into docs/figures/ (P4.2).
+figures:
+	$(PYTHON) scripts/make_figures.py
 
 api:
 	$(PYTHON) -m uvicorn app.main:app --app-dir backend --reload --port 8000
