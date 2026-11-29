@@ -415,6 +415,21 @@ def cmd_stress_run(args) -> int:
     return 0
 
 
+def cmd_spatial_lift(args) -> int:
+    from argus.evaluation.report import load_targets
+    from argus.evaluation.spatial_lift import build_lift_table
+
+    targets, delta = load_targets()
+    artifacts = args.artifacts or config.artifacts_dir()
+    for alpha in args.alpha or targets[:1]:
+        path = build_lift_table(
+            artifacts, args.dataset, args.category, alpha, args.delta or delta,
+            args.data_dir or config.data_dir(),
+        )  # fmt: skip
+        print(_show(path))
+    return 0
+
+
 def build_parser() -> argparse.ArgumentParser:
     ap = argparse.ArgumentParser(prog="argus", description="Argus command line")
     sub = ap.add_subparsers(dest="command", required=True, metavar="COMMAND")
@@ -493,6 +508,15 @@ def build_parser() -> argparse.ArgumentParser:
     sr.add_argument("--artifacts", type=Path, help="default: $ARGUS_ARTIFACTS_DIR")
     sr.add_argument("--data-dir", type=Path, help="default: $ARGUS_DATA_DIR, else <repo>/data")
     sr.set_defaults(func=cmd_stress_run)
+
+    sl = sub.add_parser("spatial-lift", help="paired-minus-crossed heatmap test (P4.5)")
+    sl.add_argument("--dataset", required=True)
+    sl.add_argument("--category", required=True)
+    sl.add_argument("--alpha", nargs="+", type=float, help="default: the first target (0.1)")
+    sl.add_argument("--delta", type=float, help="default: from fpr_targets.yaml (0.05)")
+    sl.add_argument("--artifacts", type=Path, help="default: $ARGUS_ARTIFACTS_DIR")
+    sl.add_argument("--data-dir", type=Path, help="masks; default $ARGUS_DATA_DIR")
+    sl.set_defaults(func=cmd_spatial_lift)
 
     fp = sub.add_parser("features", help="fill the per-image feature cache (A1.4)")
     fp.add_argument("--dataset", required=True, choices=verify.DATASETS)

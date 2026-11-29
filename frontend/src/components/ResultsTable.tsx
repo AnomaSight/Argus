@@ -21,6 +21,10 @@ const LABELS: Record<string, string> = {
   setup_s: "Setup s",
   perturbation: "Perturbation",
   severity: "Severity",
+  paired: "Paired hit rate",
+  crossed: "Crossed hit rate",
+  lift: "Lift",
+  p_value: "p (permutation)",
   exceeds_at: "Exceeds at",
   clearly_breaks_at: "Clearly breaks at",
   max_severity: "Max severity",
@@ -37,6 +41,7 @@ const DECIMALS: Record<string, number> = {
   exceeds_at: 0,
   clearly_breaks_at: 0,
   max_severity: 0,
+  n: 0,
   bank_mb: 2,
   ms_per_image: 1,
   setup_s: 1,
@@ -48,10 +53,10 @@ const fmt = (c: Cell, col = "") =>
 /** "mvtec_ad/hazelnut/memory_sweep_alpha0.05" or "stress/mvtec_ad/hazelnut/stress_alpha0.05_breaks"
  * -> title, subtitle, FPR target. */
 export function describe(name: string) {
-  const m = name.match(/^(stress\/)?([^/]+)\/([^/]+)\/(memory_sweep|stress)_alpha([\d.]+)(_seeds|_breaks)?$/);
+  const m = name.match(/^(stress\/)?([^/]+)\/([^/]+)\/(memory_sweep|stress|spatial_lift)_alpha([\d.]+)(_seeds|_breaks)?$/);
   if (!m) return { title: name, sub: "", alpha: null };
   const alpha = Number(m[5]);
-  const what = m[4] === "stress" ? "Stress test: " : "";
+  const what = { stress: "Stress test: ", spatial_lift: "Spatial lift: " }[m[4]] ?? "";
   const view = { _seeds: ", each seed", _breaks: ", first severity over the target", "": ", mean over seeds" }[m[6] ?? ""];
   return {
     title: `${what}${DATASETS[m[2]] ?? m[2]} · ${m[3]}`,
