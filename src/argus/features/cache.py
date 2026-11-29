@@ -92,7 +92,8 @@ def _backbone_part(weights: str | None) -> dict:
     }
 
 
-# The preset-independent part, as canonical JSON. memory/bank.py hashes it into config_hash.
+# The preset-independent part, as canonical JSON. memory/bank.py keys banks on the full
+# folder name (cache.root.name), which covers this plus the preset geometry.
 BACKBONE_CONFIG = _canonical(_backbone_part(WEIGHTS))
 
 

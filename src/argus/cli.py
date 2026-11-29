@@ -1,10 +1,13 @@
 """The ``argus`` command. Each task adds its own subcommand; A1.2 adds ``splits``; P1.5 adds
-``fake-scores``; P2.3 adds ``check-scores``; P2.2 adds ``report``; A1.4 adds ``features``.
+``fake-scores``; P2.3 adds ``check-scores``; P2.2 adds ``report``; A1.4 adds ``features``;
+A2.3 adds ``banks``.
 
 argus splits --dataset {mvtec_ad,isp_ad} [--category NAME ...] [--seeds N ...]
              [--data-dir DIR] [--out-dir DIR] [--force] [--check]
 argus features --dataset {mvtec_ad,isp_ad} [--category NAME ...] [--seeds N ...]
                [--device auto] [--batch-size N] [--check N]
+argus banks --dataset {mvtec_ad,isp_ad} [--category NAME ...] [--seed N ...]
+            [--device auto] [--force] [--artifacts DIR]
 """
 
 from __future__ import annotations
@@ -254,6 +257,81 @@ def cmd_features(args) -> int:
     return 1 if failed else 0
 
 
+def _folder_mib(folder: Path) -> float:
+    return sum(f.stat().st_size for f in Path(folder).rglob("*") if f.is_file()) / 2**20
+
+
+def cmd_banks(args) -> int:
+    from argus.memory import bank as B  # torch is only needed for this command
+
+    cfg = verify.load_config(args.dataset, args.config)
+    cats, seeds = _targets(args, cfg)
+    data_dir = args.data_dir or config.data_dir()
+    artifacts = args.artifacts or config.artifacts_dir()
+    cache = _feature_cache(cfg["preprocess"], args, data_dir)
+    print(f"feature cache: {_show(cache.root)}; banks: {_show(artifacts / 'banks')}")
+    failed = 0
+    for cat in cats:
+        for seed in seeds:
+            name = f"{args.dataset}/{cat}/seed{seed}"
+            manifest = splits.manifest_path(artifacts, args.dataset, cat, seed)
+            if not manifest.is_file():
+                print(f"FAIL {name}: no manifest {_show(manifest)}; run `make splits` first",
+                      file=sys.stderr)  # fmt: skip
+                failed += 1
+                continue
+            planned = B.bank_configs(
+                args.dataset,
+                cat,
+                seed,
+                cfg["preprocess"],
+                manifest_sha256=B.manifest_sha256(manifest),
+                feature_key=cache.root.name,
+            )
+            want = {s: B.config_hash(c) for s, c in planned.items()}
+            if not args.force and B.saved_hashes(artifacts, args.dataset, cat, seed) == want:
+                print(f"{name}: all four banks exist with matching hashes; skipped")
+                continue
+            t0 = time.perf_counter()
+            sup = B.support_features(
+                args.dataset, cat, seed, cache=cache, artifacts_dir=artifacts,
+                config_path=args.config,
+            )  # fmt: skip
+            t_feat = time.perf_counter() - t0
+            banks, coreset = B.build_banks(
+                sup.features,
+                dataset=args.dataset,
+                category=cat,
+                seed=seed,
+                preprocess=sup.preset,
+                manifest_sha256=sup.manifest_sha256,
+                feature_key=sup.feature_key,
+                support_ids=sup.image_ids,
+                device=args.device,
+            )
+            t_build = time.perf_counter() - t0 - t_feat
+            try:
+                saved = B.save_banks(banks, coreset, artifacts, force=args.force)
+            except FileExistsError as e:
+                print(f"FAIL {name}: {e}", file=sys.stderr)
+                failed += 1
+                continue
+            g = banks["m10"].meta["greedy"]
+            print(
+                f"{name}: {len(sup.image_ids)} images, N = {len(sup.features):,}, features "
+                f"{t_feat:.1f} s, build {t_build:.1f} s (greedy on {g['device']}, {g['method']})"
+            )
+            for s, b in banks.items():
+                i = b.info
+                print(
+                    f"  {s:5s} size {i['coreset_size']:>7,}  fraction {b.coreset_fraction:.4f}  "
+                    f"setup_s {b.setup_s:7.2f}  bank_mb {i['bank_mb']:8.2f}  "
+                    f"hash {i['config_hash']}  disk {_folder_mib(saved[s]):7.1f} MiB"
+                )
+            print(f"  aso_search_s {banks['aso'].meta['aso_search_s']:.2f}")
+    return 1 if failed else 0
+
+
 def cmd_stress_report(args) -> int:
     from argus.evaluation.report import load_targets
     from argus.stress.analysis import build_stress_report
@@ -354,6 +432,33 @@ def build_parser() -> argparse.ArgumentParser:
     )
     fp.add_argument("--config", type=Path, help="default: configs/datasets/<dataset>.yaml")
     fp.set_defaults(func=cmd_features)
+
+    bp = sub.add_parser("banks", help="build and save the four memory banks per seed (A2.3)")
+    bp.add_argument("--dataset", required=True, choices=verify.DATASETS)
+    bp.add_argument("--category", nargs="+", help="default: every category in the config")
+    bp.add_argument(
+        "--seed", "--seeds", dest="seeds", nargs="+", type=int, help="default: the config's seeds"
+    )
+    bp.add_argument(
+        "--device",
+        default="auto",
+        help="features and greedy: auto, cuda, cuda:N, mps or cpu (on a Mac, cpu is faster "
+        "for greedy)",
+    )
+    bp.add_argument("--force", action="store_true", help="rebuild and replace existing banks")
+    bp.add_argument(
+        "--artifacts", type=Path, help="manifests and banks; default: $ARGUS_ARTIFACTS_DIR"
+    )
+    bp.add_argument("--batch-size", type=int, help="feature extraction; default as `features`")
+    bp.add_argument("--workers", type=int, default=4, help="image-loading threads (0: serial)")
+    bp.add_argument("--data-dir", type=Path, help="default: $ARGUS_DATA_DIR, else <repo>/data")
+    bp.add_argument(
+        "--features-dir",
+        type=Path,
+        help="default: $ARGUS_FEATURES_DIR, else $ARGUS_ARTIFACTS_DIR/features",
+    )
+    bp.add_argument("--config", type=Path, help="default: configs/datasets/<dataset>.yaml")
+    bp.set_defaults(func=cmd_banks)
     return ap
 
 
