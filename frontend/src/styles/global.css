@@ -147,6 +147,8 @@ select {
 .phase-done .preview { opacity: 0.3; filter: grayscale(1); transition: opacity 0.6s ease; }
 .heat { opacity: 0; filter: blur(14px); transition: opacity 1.2s ease-in, filter 1.5s var(--settle); mix-blend-mode: screen; }
 .past-heat .heat { opacity: 1; filter: blur(0); }
+/* Once landed, the opacity slider drives it directly. */
+.phase-done .heat { opacity: var(--heat, 1); transition: opacity 0.12s linear; }
 .waiting { position: absolute; inset: 0; display: grid; place-items: center; font-family: var(--mono); font-size: 13px; color: var(--ink-3); }
 
 /* Patches. Each tile shows its slice of the model's 224 x 224 input view. */
@@ -243,6 +245,10 @@ select {
 .stats { margin: 22px 0 0; display: grid; grid-template-columns: auto 1fr; gap: 10px 28px; font-family: var(--mono); font-size: 13px; }
 .stats dt { color: var(--ink-3); } .stats dd { margin: 0; font-variant-numeric: tabular-nums; }
 .legend { margin-top: 18px; display: flex; align-items: center; gap: 10px; font-family: var(--mono); font-size: 11px; color: var(--ink-3); }
+.opacity { margin-top: 16px; display: flex; align-items: center; gap: 12px; font-family: var(--mono); font-size: 12px; color: var(--ink-3); }
+.opacity input { flex: 1; accent-color: var(--ink); }
+.opacity span:last-child { min-width: 4ch; text-align: right; font-variant-numeric: tabular-nums; }
+.verdict-block .opacity { animation: rise 0.5s var(--settle) 0.45s both; }
 .legend-bar { flex: 1; height: 6px; border-radius: 3px; background: linear-gradient(90deg, rgba(215, 38, 61, 0), #d7263d, #ff9a2e, #fff3a8); }
 
 @media (max-width: 860px) {

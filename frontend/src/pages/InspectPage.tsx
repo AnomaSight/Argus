@@ -54,6 +54,7 @@ export default function InspectPage() {
   const [phase, setPhase] = useState<Phase>("idle");
   const [offsets, setOffsets] = useState<Offset[]>([]);
   const [error, setError] = useState("");
+  const [heat, setHeat] = useState(1); // heatmap opacity over the input, once it has landed
   const inPanel = useRef<HTMLDivElement>(null);
   const core = useRef<HTMLDivElement>(null);
   const outPanel = useRef<HTMLDivElement>(null);
@@ -165,7 +166,11 @@ export default function InspectPage() {
         </div>
       </header>
 
-      <section className={stage} aria-label="Inspection machine">
+      <section
+        className={stage}
+        style={{ "--heat": heat } as CSSProperties}
+        aria-label="Inspection machine"
+      >
         {/* Input */}
         <div className="bay bay-in">
           <p className="bay-label">Input</p>
@@ -263,6 +268,19 @@ export default function InspectPage() {
                 <span className="legend-bar" />
                 <span>{result.heatmap_range[1].toFixed(2)}</span>
               </div>
+              <label className="opacity">
+                <span>Heatmap</span>
+                <input
+                  type="range"
+                  min={0}
+                  max={1}
+                  step={0.05}
+                  value={heat}
+                  onChange={(e) => setHeat(+e.target.value)}
+                  aria-valuetext={`${Math.round(heat * 100)}% opacity`}
+                />
+                <span>{Math.round(heat * 100)}%</span>
+              </label>
             </div>
           )}
         </div>
