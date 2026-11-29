@@ -101,11 +101,17 @@ def write_fake_run(
     normal_sd: float = 0.25,
     defect_shift: float = 4.0,
     data_dir: str | Path | None = None,
+    stress: tuple[str, int] | None = None,
+    drift: float = 0.0,
 ) -> Path:
     """Write splits/... and scores/... under `artifacts`; return the run folder.
 
     With `data_dir`, also write each defect's mask PNG at its C1 `mask_path` there (needs
-    input_size 224 x 224, the patchcore frame)."""
+    input_size 224 x 224, the patchcore frame).
+
+    With `stress=(perturbation, severity)`, write the C2 stress folder instead
+    (scores_stress/{perturbation}/{severity}/..., no calib rows): the same images and draws
+    as the clean run with the same arguments, every score raised by `drift` spreads."""
     if setting not in SETTING_SHIFT:
         raise ValueError(f"setting must be one of {sorted(SETTING_SHIFT)}, got {setting!r}")
     if data_dir is not None and tuple(input_size) != (224, 224):
@@ -125,18 +131,23 @@ def write_fake_run(
         for image_id, role, label, dtype, mask in rows:
             out.writerow([image_id, f"{image_id}.png", role, label, dtype, mask])
 
-    run = artifacts / "scores" / dataset / category / setting / f"seed{seed}"
+    top = (
+        artifacts / "scores_stress" / stress[0] / str(stress[1]) if stress else artifacts / "scores"
+    )
+    run = top / dataset / category / setting / f"seed{seed}"
     run.mkdir(parents=True, exist_ok=True)
     scored = [r for r in rows if r[1] != "support"]
     shift = SETTING_SHIFT[setting] * normal_sd
     cols: dict[str, list] = {name: [] for name in SCORES_SCHEMA.names}
     for image_id, role, label, dtype, mask in scored:
         mean = normal_mean + shift + (defect_shift * normal_sd if label else 0.0)
-        score = float(np.float32(abs(rng.normal(mean, normal_sd))))
+        score = float(np.float32(abs(rng.normal(mean, normal_sd)) + drift * normal_sd))
         rel = f"heatmaps/{image_id}.npy"
-        (run / rel).parent.mkdir(parents=True, exist_ok=True)
         where = np.random.default_rng(zlib.crc32(image_id.encode()))
         heatmap, blob = _heatmap(rng, input_size, score, label == 1, where)
+        if stress and role == "calib":
+            continue  # drawn anyway, so the other rows match the clean run's draws
+        (run / rel).parent.mkdir(parents=True, exist_ok=True)
         np.save(run / rel, heatmap)
         if data_dir is not None and blob is not None:
             _write_mask(Path(data_dir) / mask, blob)
@@ -167,5 +178,7 @@ def write_fake_run(
         "device": "cpu",
         "git_commit": "fake",
     }
+    if stress:
+        info |= {"perturbation": stress[0], "severity": stress[1]}
     (run / "run.json").write_text(json.dumps(info, indent=2) + "\n")
     return run
