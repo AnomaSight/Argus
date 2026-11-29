@@ -155,8 +155,8 @@ def test_chunked_projection_and_float16_input():
     gen = torch.Generator().manual_seed(5)
     proj = torch.randn(256, 128, generator=gen) / 128**0.5
     whole = G._project(x, proj, torch.device("cpu"), 1000)
-    for rows in (7, 333):
-        assert torch.allclose(G._project(x, proj, torch.device("cpu"), rows), whole, atol=1e-6)
+    for rows in (7, 333):  # BLAS kernels differ by batch size: float32 rounding (values ~6)
+        assert torch.allclose(G._project(x, proj, torch.device("cpu"), rows), whole, atol=1e-5)
     ref = greedy_coreset(x, 100, seed=5, device="cpu", chunk_rows=1000)
     for rows in (7, 1000, 4096):
         c = greedy_coreset(x, 100, seed=5, device="cpu", chunk_rows=rows)
