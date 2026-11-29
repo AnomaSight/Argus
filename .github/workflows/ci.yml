@@ -26,6 +26,7 @@ jobs:
       tests: ${{ steps.filter.outputs.tests }}
       shell: ${{ steps.filter.outputs.shell }}
       frontend: ${{ steps.filter.outputs.frontend }}
+      docker: ${{ steps.filter.outputs.docker }}
     steps:
       - uses: actions/checkout@v7
       - uses: dorny/paths-filter@v4
@@ -53,6 +54,15 @@ jobs:
             frontend:
               - *workflow
               - 'frontend/**'
+            docker:
+              - *workflow
+              - docker-compose.yml
+              - .dockerignore
+              - 'backend/Dockerfile'
+              - 'frontend/Dockerfile'
+              - 'frontend/.dockerignore'
+              - 'frontend/nginx.conf'
+              - pyproject.toml
 
   lint:
     needs: changes
@@ -135,8 +145,34 @@ jobs:
       - if: steps.lock.outputs.present == 'true'
         run: npm test --if-present
 
+  # Builds both images and smoke-tests the running demo through nginx, as an examiner would
+  # reach it. Without banks the backend serves its stub models, which is enough to check the
+  # wiring (proxy, routes, read-only artifacts mount).
+  docker:
+    needs: changes
+    if: needs.changes.outputs.docker == 'true'
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v7
+      - name: Build and start the demo
+        run: docker compose up --build --detach --wait --wait-timeout 180
+      - name: Smoke test through nginx
+        run: |
+          curl -fsS http://localhost:8080/ | grep -q 'id="root"'
+          curl -fsS http://localhost:8080/results | grep -q 'id="root"'
+          curl -fsS http://localhost:8080/api/health | grep -q '"ok"'
+          curl -fsS http://localhost:8080/api/models | python3 -c "import json, sys; assert json.load(sys.stdin)"
+          curl -fsS http://localhost:8080/api/results | python3 -c "import json, sys; assert isinstance(json.load(sys.stdin), list)"
+      - name: Container logs
+        if: failure()
+        run: docker compose logs
+      - name: Stop
+        if: always()
+        run: docker compose down
+
   ci-ok:
-    needs: [changes, lint, tests, shell, frontend]
+    needs: [changes, lint, tests, shell, frontend, docker]
     if: always()
     runs-on: ubuntu-latest
     timeout-minutes: 2

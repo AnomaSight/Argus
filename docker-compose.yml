@@ -1,0 +1,25 @@
+# The Argus demo in one command:  docker compose up --build   ->  http://localhost:8080
+# Needs only a clone plus an artifacts/ folder with banks/, the clean runs' thresholds
+# (scores/**/thresholds/) and results/ (for example the shared Drive folder), mounted
+# read-only. If it lives elsewhere, set ARGUS_DEMO_ARTIFACTS to its path. (Not
+# ARGUS_ARTIFACTS_DIR: compose reads .env, where that is the bare word "artifacts", which a
+# volume line would take as an empty named volume.)
+services:
+  backend:
+    build:
+      context: .
+      dockerfile: backend/Dockerfile
+    volumes:
+      - ${ARGUS_DEMO_ARTIFACTS:-./artifacts}:/app/artifacts:ro
+    environment:
+      ARGUS_DEVICE: cpu  # the image has CPU torch; see backend/Dockerfile for a GPU build
+    restart: unless-stopped
+
+  frontend:
+    build: ./frontend
+    ports:
+      - "${ARGUS_PORT:-8080}:80"
+    depends_on:
+      backend:
+        condition: service_healthy
+    restart: unless-stopped
