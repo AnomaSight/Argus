@@ -117,7 +117,7 @@ The memory setting is the only thing that changes within a dataset. Four setting
 | `aso` | The first k* patches of the same order, k* chosen by ASO. |
 
 - **One greedy run per (dataset, category, seed).** Greedy k-centre selection on a seeded random projection to 128 dimensions, run to 10% and recording the order and the coverage distance d(k) at every step (A2.1). `m1` and `aso` are prefixes of that order, so the three sampled banks are nested and differ only in size.
-- **ASO (A2.2).** k* minimises √(k̃² + d̃²), with k̃ = k / k₁₀ and d̃ = d(k) / d(k₁₀), both normalised by the 10% run's end point. ASO therefore picks a size of at most 10%. The normalisation is fixed here; it is not tuned on any result.
+- **ASO (A2.2).** k* minimises √(k̃² + d̃²) over 1 ≤ k ≤ k₁₀, with both axes rescaled to [0, 1] (min-max): k̃ = (k − 1) / (k₁₀ − 1) and d̃ = (d(k) − d(k₁₀)) / (d_first − d(k₁₀)), where d_first is the first finite d (d(2), since d(1) = ∞). ASO therefore picks a size of at most 10%. This is not the paper's Eq. 6 as written (d̃ = d(k) / d(k₁₀)), which on our curves picks about half of the 10% bank (k*/k₁₀ ≈ 0.56 hazelnut, 0.47 screw) instead of the paper's reported 0.168 and 0.130; min-max gives 0.15 and 0.13 (see the change log). `aso(..., normalisation="d10")` keeps Eq. 6 for comparison. The normalisation is fixed here; it is not tuned on any result.
 - **Held fixed for every setting:**
   - Backbone: WideResNet-50-2 with torchvision's ImageNet weights (`IMAGENET1K_V1`), frozen.
   - Features: layers 2 and 3, 3 × 3 local average, layer 3 upsampled to layer 2's grid, pooled to 1,024 dimensions (A1.3). 28 × 28 patches at 224 input, 32 × 32 at 256.
@@ -181,3 +181,7 @@ A three-way decision (good, review, defect) with a band around τ, fitted on cal
 ## Change log
 
 Changes to this protocol after the first score file exists. None yet.
+
+Before the first score file:
+
+- **2026-11-29, ASO normalisation (A2.2, D1): Eq. 6 as written → min-max on both axes.** Measured on support-set greedy curves only (no score file existed). With Eq. 6, k*/k₁₀ was 0.563 / 0.591 / 0.577 on hazelnut and 0.474 / 0.473 / 0.478 on screw (seeds 20260801–03), against ASO Table 2's 0.168 and 0.130; an official-style sampler, all 391 hazelnut train images and no projection left it unchanged (0.54–0.56). Min-max gives 0.160 / 0.145 / 0.148 and 0.130 / 0.123 / 0.128, which is k* ≈ 1.3–1.6% of the support patches, the auto-sized setting the study plans to compare (about 1–1.7%, about 86% below `m10`). Chosen because it matches the paper's reported sizes; not tuned on any evaluation or test score. WRN-101 and the paper's 10 trials remain untested.
