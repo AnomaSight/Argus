@@ -69,6 +69,24 @@ LOAD_WORKERS = 4  # threads decoding the next batch while the current one runs
 # steps; measured Mac MPS vs Colab T4: at most one step + 9.5e-7.
 CHECK_ATOL = 1e-5
 CONFIG_FILE = "config.json"
+# How features are stored. as_stored() applies the same rounding to fresh features, so the
+# detector (A2.5) scores exactly what the pipeline reads from the cache (C3 rule 1).
+STORAGE_DTYPE = np.float16
+STORAGE_TORCH_DTYPE = torch.float16
+
+
+def as_stored(feats: torch.Tensor) -> torch.Tensor:
+    """Fresh features rounded to the cache's storage dtype and back to float32, on their device:
+    the values the cache would hold. Raises ValueError if any value is not finite afterwards
+    (NaN, inf or float16 overflow), the same inputs the cache refuses to write."""
+    out = feats.to(STORAGE_TORCH_DTYPE).to(torch.float32)
+    if not torch.isfinite(out).all():
+        raise ValueError(
+            "features contain NaN or inf, or overflow the cache's storage dtype "
+            f"({np.dtype(STORAGE_DTYPE).name})"
+        )
+    return out
+
 
 Extractor = Callable[[list[Image.Image]], np.ndarray]  # images -> (B, P, D)
 
@@ -87,7 +105,7 @@ def _backbone_part(weights: str | None) -> dict:
         "patch": PATCH,
         "dim": DIM,
         "normalize": {"mean": list(IMAGENET_MEAN), "std": list(IMAGENET_STD)},
-        "storage": "float16",
+        "storage": np.dtype(STORAGE_DTYPE).name,  # "float16": part of the key
         "feature_version": FEATURE_VERSION,
     }
 
@@ -280,7 +298,7 @@ class FeatureCache:
                     bad = [i for i, f in zip(batch, feats, strict=True) if not np.isfinite(f).all()]
                     raise ValueError(f"extractor returned NaN or inf for {bad}; nothing written")
                 with np.errstate(over="ignore"):  # overflow is caught just below
-                    halves = feats.astype(np.float16)
+                    halves = feats.astype(STORAGE_DTYPE)
                 if not np.isfinite(halves).all():
                     raise ValueError(f"features of {batch} overflow float16; nothing written")
                 self._record_writer()
@@ -298,7 +316,7 @@ class FeatureCache:
             arr = np.load(path, allow_pickle=False)
         except (ValueError, OSError, EOFError) as e:
             raise ValueError(f"cannot read cached features {path} ({e}); {hint}") from e
-        if arr.dtype != np.float16 or arr.shape != self.shape:
+        if arr.dtype != STORAGE_DTYPE or arr.shape != self.shape:
             raise ValueError(
                 f"cached features {path} are {arr.dtype} {arr.shape}, expected float16 "
                 f"{self.shape}; {hint}"
@@ -349,7 +367,7 @@ class FeatureCache:
         directory (default ``{image_id}.png``). Missing images raise FileNotFoundError."""
         ids = list(image_ids)
         self.fill(ids, paths)
-        out = np.empty((len(ids), *self.shape), np.float16)  # filled in place: no np.stack
+        out = np.empty((len(ids), *self.shape), STORAGE_DTYPE)  # filled in place: no np.stack
         for k, image_id in enumerate(ids):
             self._load(image_id, out[k])
         return out
@@ -367,13 +385,13 @@ class FeatureCache:
         exact, max_steps, max_abs, excess = 0, 0.0, 0.0, 0.0
         for s in range(0, len(ids), self.batch_size):
             batch = ids[s : s + self.batch_size]
-            cached = np.empty((len(batch), *self.shape), np.float16)
+            cached = np.empty((len(batch), *self.shape), STORAGE_DTYPE)
             for k, image_id in enumerate(batch):
                 if not self.path(image_id).is_file():
                     raise FileNotFoundError(f"{image_id!r} is not cached in {self.root}")
                 self._load(image_id, cached[k])
             fresh = np.asarray(self.extractor([self._load_image(i, given) for i in batch]))
-            fresh = fresh.astype(np.float16)
+            fresh = fresh.astype(STORAGE_DTYPE)
             for a, b in zip(fresh, cached, strict=True):
                 exact += bool(np.array_equal(a, b))
                 a32, b32 = a.astype(np.float32), b.astype(np.float32)
