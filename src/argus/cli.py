@@ -1,6 +1,6 @@
 """The ``argus`` command. Each task adds its own subcommand; A1.2 adds ``splits``; P1.5 adds
 ``fake-scores``; P2.3 adds ``check-scores``; P2.2 adds ``report``; A1.4 adds ``features``;
-A2.3 adds ``banks``.
+A2.3 adds ``banks``; A2.6 adds ``run``.
 
 argus splits --dataset {mvtec_ad,isp_ad} [--category NAME ...] [--seeds N ...]
              [--data-dir DIR] [--out-dir DIR] [--force] [--check]
@@ -8,6 +8,8 @@ argus features --dataset {mvtec_ad,isp_ad} [--category NAME ...] [--seeds N ...]
                [--device auto] [--batch-size N] [--check N]
 argus banks --dataset {mvtec_ad,isp_ad} [--category NAME ...] [--seed N ...]
             [--device auto] [--force] [--artifacts DIR]
+argus run EXPERIMENT --dataset {mvtec_ad,isp_ad} [--category NAME ...] [--seeds N ...]
+          [--settings ...] [--stages ...] [--device D] [--force] [--dry-run] [--scores-dir DIR]
 """
 
 from __future__ import annotations
@@ -17,7 +19,6 @@ import hashlib
 import os
 import random
 import sys
-import time
 from pathlib import Path
 
 from argus.data import splits, verify
@@ -214,6 +215,8 @@ def _manifest_union(args, cat: str, seeds, splits_dir: Path) -> dict[str, str] |
 
 
 def cmd_features(args) -> int:
+    from argus.pipeline.stages import fill_features  # torch: lazily
+
     cfg = verify.load_config(args.dataset, args.config)
     cats, seeds = _targets(args, cfg)
     data_dir = args.data_dir or config.data_dir()
@@ -228,9 +231,8 @@ def cmd_features(args) -> int:
             failed += 1
             continue
         ids = sorted(rows)
-        t0 = time.perf_counter()
-        computed = cache.fill(ids, [rows[i] for i in ids])
-        el = time.perf_counter() - t0
+        filled = fill_features(cache, rows)
+        computed, el = filled["computed"], filled["seconds"]
         rate = f", {computed / el:.1f} images/s" if computed else ""
         print(
             f"{args.dataset}/{cat}: {len(ids)} unique images, hits {len(ids) - computed}, "
@@ -257,12 +259,8 @@ def cmd_features(args) -> int:
     return 1 if failed else 0
 
 
-def _folder_mib(folder: Path) -> float:
-    return sum(f.stat().st_size for f in Path(folder).rglob("*") if f.is_file()) / 2**20
-
-
 def cmd_banks(args) -> int:
-    from argus.memory import bank as B  # torch is only needed for this command
+    from argus.pipeline.stages import BanksStage, RunSpec, banks_lines  # torch: lazily
 
     cfg = verify.load_config(args.dataset, args.config)
     cats, seeds = _targets(args, cfg)
@@ -270,65 +268,65 @@ def cmd_banks(args) -> int:
     artifacts = args.artifacts or config.artifacts_dir()
     cache = _feature_cache(cfg["preprocess"], args, data_dir)
     print(f"feature cache: {_show(cache.root)}; banks: {_show(artifacts / 'banks')}")
-    failed = 0
+    stage, failed = BanksStage(), 0
+    stage_cfg = {**cfg, "banks": {"device": args.device}}
     for cat in cats:
         for seed in seeds:
-            name = f"{args.dataset}/{cat}/seed{seed}"
-            manifest = splits.manifest_path(artifacts, args.dataset, cat, seed)
-            if not manifest.is_file():
-                print(f"FAIL {name}: no manifest {_show(manifest)}; run `make splits` first",
-                      file=sys.stderr)  # fmt: skip
-                failed += 1
-                continue
-            planned = B.bank_configs(
-                args.dataset,
-                cat,
-                seed,
-                cfg["preprocess"],
-                manifest_sha256=B.manifest_sha256(manifest),
-                feature_key=cache.root.name,
-            )
-            want = {s: B.config_hash(c) for s, c in planned.items()}
-            if not args.force and B.saved_hashes(artifacts, args.dataset, cat, seed) == want:
-                print(f"{name}: all four banks exist with matching hashes; skipped")
-                continue
-            t0 = time.perf_counter()
-            sup = B.support_features(
-                args.dataset, cat, seed, cache=cache, artifacts_dir=artifacts,
-                config_path=args.config,
+            spec = RunSpec(
+                dataset=args.dataset, category=cat, seed=seed, cfg=stage_cfg,
+                artifacts=artifacts, scores_root=artifacts / "scores", data_dir=data_dir,
+                cache=cache, manifest=splits.manifest_path(artifacts, args.dataset, cat, seed),
+                dataset_config=args.config,
             )  # fmt: skip
-            t_feat = time.perf_counter() - t0
-            banks, coreset = B.build_banks(
-                sup.features,
-                dataset=args.dataset,
-                category=cat,
-                seed=seed,
-                preprocess=sup.preset,
-                manifest_sha256=sup.manifest_sha256,
-                feature_key=sup.feature_key,
-                support_ids=sup.image_ids,
-                device=args.device,
-            )
-            t_build = time.perf_counter() - t0 - t_feat
-            try:
-                saved = B.save_banks(banks, coreset, artifacts, force=args.force)
-            except FileExistsError as e:
-                print(f"FAIL {name}: {e}", file=sys.stderr)
+            if not spec.manifest.is_file():
+                print(f"FAIL {spec.name}: no manifest {_show(spec.manifest)}; run `make splits` "
+                      "first", file=sys.stderr)  # fmt: skip
                 failed += 1
                 continue
-            g = banks["m10"].meta["greedy"]
-            print(
-                f"{name}: {len(sup.image_ids)} images, N = {len(sup.features):,}, features "
-                f"{t_feat:.1f} s, build {t_build:.1f} s (greedy on {g['device']}, {g['method']})"
-            )
-            for s, b in banks.items():
-                i = b.info
-                print(
-                    f"  {s:5s} size {i['coreset_size']:>7,}  fraction {b.coreset_fraction:.4f}  "
-                    f"setup_s {b.setup_s:7.2f}  bank_mb {i['bank_mb']:8.2f}  "
-                    f"hash {i['config_hash']}  disk {_folder_mib(saved[s]):7.1f} MiB"
-                )
-            print(f"  aso_search_s {banks['aso'].meta['aso_search_s']:.2f}")
+            if not args.force and stage.plan(spec).done:
+                print(f"{spec.name}: all four banks exist with matching hashes; skipped")
+                continue
+            try:
+                detail = stage.run(spec, force=args.force)
+            except FileExistsError as e:
+                print(f"FAIL {spec.name}: {e}", file=sys.stderr)
+                failed += 1
+                continue
+            print("\n".join(banks_lines(spec, detail)))
+    return 1 if failed else 0
+
+
+def cmd_run(args) -> int:
+    from argus.pipeline import runner  # torch: lazily
+
+    overrides = {"device": args.device} if args.device else {}
+    try:
+        cfg = config.load_run_config(args.experiment, args.dataset, overrides,
+                                     dataset_config=args.config)  # fmt: skip
+        if args.seeds:
+            runner.check_seeds(cfg, args.seeds)
+    except ValueError as e:
+        print(f"error: {e}", file=sys.stderr)
+        return 2
+    data_dir = args.data_dir or config.data_dir()
+    cache_args = argparse.Namespace(
+        features_dir=args.features_dir, device=cfg["device"],
+        batch_size=cfg["features"]["batch_size"], workers=cfg["features"]["workers"],
+    )  # fmt: skip
+    cache = _feature_cache(cfg["preprocess"], cache_args, data_dir)
+    try:
+        results = runner.run(
+            args.experiment, args.dataset, args.category, args.seeds, stages=args.stages,
+            settings=args.settings, force=args.force, dry_run=args.dry_run,
+            overrides=overrides, artifacts=args.artifacts, data_dir=data_dir,
+            scores_dir=args.scores_dir, cache=cache, dataset_config=args.config,
+        )  # fmt: skip
+    except (ValueError, FileNotFoundError) as e:
+        print(f"error: {e}", file=sys.stderr)
+        return 2
+    failed = [r for r in results if r.status == "failed"]
+    counts = {k: sum(r.status == k for r in results) for k in ("ran", "done", "planned", "failed")}
+    print(f"{len(results)} stage(s): " + ", ".join(f"{n} {k}" for k, n in counts.items() if n))
     return 1 if failed else 0
 
 
@@ -459,6 +457,30 @@ def build_parser() -> argparse.ArgumentParser:
     )
     bp.add_argument("--config", type=Path, help="default: configs/datasets/<dataset>.yaml")
     bp.set_defaults(func=cmd_banks)
+
+    rn = sub.add_parser("run", help="features -> banks -> scores, skipping done stages (A2.6)")
+    rn.add_argument("experiment", type=Path, help="e.g. configs/experiments/memory_sweep.yaml")
+    rn.add_argument("--dataset", required=True, choices=verify.DATASETS)
+    rn.add_argument("--category", nargs="+", help="default: every category in the config")
+    rn.add_argument(
+        "--seeds", "--seed", dest="seeds", nargs="+", type=int,
+        help="real seed values (20260801 ...); default: the config's seeds",
+    )  # fmt: skip
+    rn.add_argument("--settings", nargs="+", help="default: the config's (m100 m10 m1 aso)")
+    rn.add_argument("--stages", nargs="+", default=["features", "banks", "scores"],
+                    help="any of features banks scores")  # fmt: skip
+    rn.add_argument("--device", help="scoring and features (default: the config's, auto)")
+    rn.add_argument("--force", action="store_true", help="re-run the selected stages")
+    rn.add_argument("--dry-run", action="store_true", help="print the plan, write nothing")
+    rn.add_argument("--scores-dir", type=Path, help="default: $ARGUS_ARTIFACTS_DIR/scores")
+    rn.add_argument("--artifacts", type=Path, help="default: $ARGUS_ARTIFACTS_DIR")
+    rn.add_argument("--data-dir", type=Path, help="default: $ARGUS_DATA_DIR, else <repo>/data")
+    rn.add_argument(
+        "--features-dir", type=Path,
+        help="default: $ARGUS_FEATURES_DIR, else $ARGUS_ARTIFACTS_DIR/features",
+    )  # fmt: skip
+    rn.add_argument("--config", type=Path, help="default: configs/datasets/<dataset>.yaml")
+    rn.set_defaults(func=cmd_run)
     return ap
 
 
