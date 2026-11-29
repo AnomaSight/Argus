@@ -238,3 +238,67 @@ def check_manifest(
             elif {**want, "role": r["role"]} != dict(r):
                 errors.append(f"{r['image_id']}: row differs from the listed image")
     return errors
+
+
+# --- Full-train baseline manifest (A2.7) -------------------------------------------------------
+# Not a C1 split: every normal-pool image is ``support`` and the whole original test set is
+# ``test`` (no calib, no eval_normal), so C1's role sizes and ``check_manifest`` do not apply.
+# Same columns, sort order and bytes as C1. It does not depend on the seed. Protocol rule 6:
+# used only by the paper-comparison baseline, kept apart from the study.
+
+
+def make_full_train(
+    dataset: str, category: str, *, data_dir: Path, config_path: Path | None = None
+) -> list[dict]:
+    """Rows of the full-train manifest: the normal pool as ``support``, the test set as
+    ``test``. The category must verify first, as for C1."""
+    cfg = verify.load_config(dataset, config_path)
+    if category not in cfg["categories"]:
+        raise SplitError(f"{category!r} is not a category in the {dataset} config")
+    report = verify.verify(dataset, data_dir, config_path, [category])
+    if not report["ok"]:
+        raise SplitError(
+            f"{dataset}/{category} does not verify, so it cannot be split:\n  "
+            + "\n  ".join(report["errors"])
+        )
+    records = list_images(dataset, category, data_dir, config_path)
+    rows = [_row(r, "support" if r.pool == "normal" else "test") for r in records]
+    return sorted(rows, key=_sort_key)
+
+
+def check_full_train_manifest(
+    rows: list[dict],
+    *,
+    dataset: str,
+    category: str,
+    data_dir: Path,
+    config_path: Path | None = None,
+) -> list[str]:
+    """Every listed image exactly once, normal pool as ``support`` and test set as ``test``,
+    with path, label, defect_type and mask_path copied unchanged; C1's sort order. Returns the
+    violations (empty if valid)."""
+    errors = []
+    for i, row in enumerate(rows):
+        if tuple(row) != COLUMNS:
+            return [f"row {i + 1}: columns are {list(row)}, expected {list(COLUMNS)}"]
+    dupes = [k for k, n in Counter(r["image_id"] for r in rows).items() if n > 1]
+    if dupes:
+        errors.append(f"duplicate image_id: {dupes[:5]}")
+    try:
+        records = list_images(dataset, category, data_dir, config_path)
+    except (OSError, ValueError) as e:
+        return errors + [f"cannot list {dataset}/{category}: {e}"]
+    want = {r.image_id: _row(r, "support" if r.pool == "normal" else "test") for r in records}
+    got = {r["image_id"]: dict(r) for r in rows}
+    if missing := sorted(set(want) - set(got)):
+        errors.append(f"{len(missing)} listed images are missing, e.g. {missing[0]}")
+    if extra := sorted(set(got) - set(want)):
+        errors.append(f"{len(extra)} rows are not listed images, e.g. {extra[0]}")
+    for iid in sorted(set(want) & set(got)):
+        if got[iid]["role"] != want[iid]["role"]:
+            errors.append(f"{iid} has role {got[iid]['role']}, expected {want[iid]['role']}")
+        elif got[iid] != want[iid]:
+            errors.append(f"{iid}: path, label, defect_type or mask_path differ from the image")
+    if [_sort_key(r) for r in rows] != sorted(_sort_key(r) for r in rows):
+        errors.append("rows are not sorted by (role, image_id)")
+    return errors

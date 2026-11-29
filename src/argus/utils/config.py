@@ -42,7 +42,10 @@ DEFAULT_CONFIG = REPO_ROOT / "configs" / "default.yaml"
 # Keys the dataset config (A1.1) and an experiment config may add to the defaults.
 DATASET_KEYS = {"dataset", "root", "source", "preprocess", "seeds", "categories"}
 EXPERIMENT_KEYS = {"name", "split"}
-SPLITS = ("c1",)  # A2.7 adds its full-train baseline here
+# c1: the study's C1 splits. full_train: A2.7's paper-comparison baseline (every train/good
+# image as support, the original test set as test), MVTec AD only; protocol rule 6.
+SPLITS = ("c1", "full_train")
+FULL_TRAIN_DATASETS = ("mvtec_ad",)
 
 
 def _merge(base: dict, over: dict) -> dict:
@@ -96,8 +99,20 @@ def validate_run_config(cfg: dict) -> None:
     settings = cfg.get("settings") or []
     if not settings or not set(settings) <= set(SETTINGS):
         raise ValueError(f"settings must be a non-empty subset of {SETTINGS}, got {settings}")
-    if cfg.get("split", "c1") not in SPLITS:
-        raise ValueError(f"split must be one of {SPLITS}, got {cfg.get('split')!r}")
+    split = cfg.get("split", "c1")
+    if split not in SPLITS:
+        raise ValueError(f"split must be one of {SPLITS}, got {split!r}")
+    if split == "full_train" and cfg.get("dataset") not in FULL_TRAIN_DATASETS:
+        raise ValueError(
+            f"split full_train is the MVTec AD paper-comparison baseline (A2.7) only, not "
+            f"{cfg.get('dataset')!r}; ISP-AD's Deng reproduction (A3.2) uses the C1 splits"
+        )
+    root = (cfg.get("outputs") or {}).get("root", "")
+    if not isinstance(root, str) or Path(root).is_absolute() or ".." in Path(root).parts:
+        raise ValueError(
+            f"outputs.root must be a relative path under the artifacts dir with no '..', "
+            f"got {root!r}"
+        )
     s = cfg["scoring"]
     constants = {
         "k": (s.get("k"), 1),
