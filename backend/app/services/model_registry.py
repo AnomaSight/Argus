@@ -1,102 +1,113 @@
-"""The memory banks the API can serve. Until A2.5 lands, a StubDetector stands in for each.
+"""The memory banks the API serves (P3.2): real C3 detectors, found on disk, loaded lazily.
 
-StubDetector has the same four members as C3's Detector, so P3.2 swaps it for
-argus.load_detector() without touching the routes. Its scores are not results: they come
-from local contrast in the image, only so the API returns contract-shaped data.
+A bank under ``artifacts/banks/{dataset}/{category}/{setting}/seed{n}/`` is listed when its
+matching C2 run ``artifacts/scores/<same id>/`` has a valid threshold file for the backend's
+target (C5: "listed only if its threshold file exists"). Listing reads only small files;
+the bank itself is loaded on the first ``/inspect`` and then kept (C3 has no lock, so each
+model carries its own, rule 3).
 """
 
 from __future__ import annotations
 
+import json
+import os
 import threading
+from dataclasses import dataclass, field
+from pathlib import Path
 
-import numpy as np
-from PIL import Image
-from scipy.ndimage import gaussian_filter
+import pyarrow.parquet as pq
 
+from app import config
 from app.schemas import ModelInfo
+from argus.calibration.tolerance import load_threshold
+from argus.evaluation.report import load_targets
 
-SEED = 20260801
-# setting -> (coreset_size, bank_mb, stub tau offset). Sizes follow C2's sample arithmetic.
-SETTINGS = {
-    "m100": (156_800, 612.5, 0.0),
-    "m10": (15_680, 61.25, 0.05),
-    "m1": (1_568, 6.13, 0.15),
-    "aso": (4_210, 16.45, 0.08),
-}
-HEATMAP_RANGE = (1.5, 3.0)
+ALPHA = float(os.environ.get("ARGUS_ALPHA", "0.05"))
+DELTA = load_targets()[1]
+DEVICE = os.environ.get("ARGUS_DEVICE", "auto")
 
 
-class StubDetector:
-    """C3-shaped stand-in: deterministic score and blob-shaped heatmap from local contrast."""
+@dataclass
+class Model:
+    meta: ModelInfo
+    bank_dir: Path
+    heatmap_range: tuple[float, float]
+    lock: threading.Lock = field(default_factory=threading.Lock)
+    _detector: object | None = None
 
-    def __init__(self, info: dict):
-        self._info = info
-        self.lock = threading.Lock()  # C3 rule 3: one call at a time per detector
+    def detector(self):
+        """Load once, on first use. Call with ``lock`` held."""
+        if self._detector is None:
+            from argus import load_detector  # torch import only when a model is used
 
-    @property
-    def info(self) -> dict:
-        return dict(self._info)
+            self._detector = load_detector(self.bank_dir, device=DEVICE)
+        return self._detector
 
-    def input_view(self, image: Image.Image) -> Image.Image:
-        """`patchcore` preset: RGB, short side to 256, centre crop 224."""
-        img = image.convert("RGB")
-        scale = 256 / min(img.size)
-        img = img.resize((round(img.width * scale), round(img.height * scale)), Image.BILINEAR)
-        left, top = (img.width - 224) // 2, (img.height - 224) // 2
-        return img.crop((left, top, left + 224, top + 224))
 
-    def score(self, image: Image.Image) -> tuple[float, np.ndarray]:
-        g = np.asarray(self.input_view(image).convert("L"), dtype=np.float32) / 255
-        local = np.abs(g - gaussian_filter(g, 6))
-        patch = 1.4 + 8 * gaussian_filter(local, 2)
-        return float(patch.max()), gaussian_filter(patch, 4).astype(np.float32)
+def heatmap_range(run_dir: Path, tau: float) -> tuple[float, float]:
+    """Fixed colour range per model (C5), from calib rows only: the lowest calib image score
+    maps to transparent, tau sits mid-scale, so a good image looks calm."""
+    calib = pq.read_table(
+        run_dir / "scores.parquet", columns=["score"], filters=[("role", "==", "calib")]
+    )
+    lo = float(min(calib.column("score").to_numpy().min(), tau))
+    hi = tau + max(tau - lo, 1e-3)
+    return round(lo, 4), round(hi, 4)
 
-    def score_batch(self, images, batch_size: int = 16):
-        if not images:
-            return np.zeros(0, np.float32), np.zeros((0, 224, 224), np.float32)
-        pairs = [self.score(im) for im in images]
-        return np.array([p[0] for p in pairs], np.float32), np.stack([p[1] for p in pairs])
+
+def discover(artifacts: Path, alpha: float = ALPHA, delta: float = DELTA) -> dict[str, Model]:
+    models = {}
+    for bank_json in sorted((artifacts / "banks").glob("*/*/*/seed*/bank.json")):
+        bank_dir = bank_json.parent
+        model_id = bank_dir.relative_to(artifacts / "banks").as_posix()
+        run_dir = artifacts / "scores" / model_id
+        info = json.loads(bank_json.read_text())
+        try:
+            th = load_threshold(run_dir, alpha, delta)
+            run = json.loads((run_dir / "run.json").read_text())
+        except (FileNotFoundError, ValueError):
+            continue  # no tau (or a stale one) for this target: not servable
+        if run["config_hash"] != info["config_hash"]:
+            continue  # scores came from a different bank: their tau does not apply
+        meta = ModelInfo(
+            model_id=model_id,
+            dataset=info["dataset"],
+            category=info["category"],
+            setting=info["setting"],
+            seed=info["seed"],
+            coreset_size=info["coreset_size"],
+            bank_mb=info["bank_mb"],
+            tau=th.tau,
+            alpha=th.alpha,
+            delta=th.delta,
+            review_band=None,  # P4.4, once A4.1's review zone exists
+        )
+        models[model_id] = Model(meta, bank_dir, heatmap_range(run_dir, th.tau))
+    return models
 
 
 class ModelRegistry:
     def __init__(self):
-        self._models: dict[str, tuple[ModelInfo, StubDetector]] = {}
-        for c, category in enumerate(("hazelnut", "screw")):
-            for setting, (size, mb, offset) in SETTINGS.items():
-                model_id = f"mvtec_ad/{category}/{setting}/seed{SEED}"
-                info = {
-                    "dataset": "mvtec_ad",
-                    "category": category,
-                    "setting": setting,
-                    "seed": SEED,
-                    "config_hash": "stub",
-                    "preprocess": "patchcore",
-                    "input_size": [224, 224],
-                    "coreset_size": size,
-                    "bank_mb": mb,
-                    "device": "cpu",
-                }
-                meta = ModelInfo(
-                    model_id=model_id,
-                    dataset="mvtec_ad",
-                    category=category,
-                    setting=setting,
-                    seed=SEED,
-                    coreset_size=size,
-                    bank_mb=mb,
-                    tau=2.2 + 0.3 * c + offset,
-                    alpha=0.05,
-                    delta=0.05,
-                    review_band=None,
-                )
-                self._models[model_id] = (meta, StubDetector(info))
+        self._models: dict[str, Model] | None = None
+        self._lock = threading.Lock()
+
+    def _all(self) -> dict[str, Model]:
+        with self._lock:
+            if self._models is None:
+                self._models = discover(config.ARTIFACTS_DIR)
+            return self._models
+
+    def reload(self) -> None:
+        with self._lock:
+            self._models = None
 
     def list(self) -> list[ModelInfo]:
-        return [self._models[k][0] for k in sorted(self._models)]
+        models = self._all()
+        return [models[k].meta for k in sorted(models)]
 
-    def get(self, model_id: str) -> tuple[ModelInfo, StubDetector]:
+    def get(self, model_id: str) -> Model:
         """Raises KeyError for an unknown id. Ids are only ever dict keys, never paths."""
-        return self._models[model_id]
+        return self._all()[model_id]
 
 
 registry = ModelRegistry()

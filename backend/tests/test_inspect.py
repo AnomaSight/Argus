@@ -1,17 +1,68 @@
 import base64
 import io
+import json
 
 import numpy as np
 import pytest
+import torch
 from fastapi.testclient import TestClient
 from PIL import Image
 
 from app import config
 from app.main import app
 from app.schemas import InspectResponse
+from app.services import inference, model_registry
+from app.services.model_registry import ALPHA, DELTA, registry
+from argus import detector as det_module
+from argus.data.transforms import image_transform, view_transform
+from argus.evaluation.fake_scores import write_fake_run
+from argus.evaluation.report import calibrate
+from argus.features.patch_features import patch_features
+from argus.memory.bank import build_banks, save_banks
 
 client = TestClient(app, raise_server_exceptions=False)
-MODEL = "mvtec_ad/hazelnut/m100/seed20260801"
+SEED = 20260801
+MODEL = f"mvtec_ad/hazelnut/m100/seed{SEED}"
+
+
+@pytest.fixture(scope="module", autouse=True)
+def artifacts(tmp_path_factory):
+    """Real C3 banks from fake images (random weights, CPU) and fake C2 runs with a tau.
+
+    m100 and m10 get a threshold, m1 gets none (so it is not listed), and aso's run comes
+    from another bank (config_hash mismatch, so not listed either)."""
+    old = det_module.BACKBONE_WEIGHTS, config.ARTIFACTS_DIR, model_registry.DEVICE
+    det_module.BACKBONE_WEIGHTS, model_registry.DEVICE = None, "cpu"  # one shared random net
+    torch.manual_seed(0)
+    art = tmp_path_factory.mktemp("art")
+    net = det_module._backbone(None, "cpu")
+    t = image_transform("patchcore")
+    feats, _ = patch_features(
+        net, torch.stack([t(Image.open(io.BytesIO(_png(seed=s)))) for s in range(3)])
+    )
+    banks, coreset = build_banks(
+        feats.reshape(-1, feats.shape[-1]).numpy(),
+        dataset="mvtec_ad",
+        category="hazelnut",
+        seed=SEED,
+        preprocess="patchcore",
+    )
+    dirs = save_banks(banks, coreset, art)
+    for setting in ("m100", "m10", "m1", "aso"):
+        run = write_fake_run(art, setting=setting, seed=SEED)
+        info = json.loads((run / "run.json").read_text())
+        if setting != "aso":
+            info["config_hash"] = json.loads((dirs[setting] / "bank.json").read_text())[
+                "config_hash"
+            ]
+        (run / "run.json").write_text(json.dumps(info))
+        if setting != "m1":
+            calibrate(run, ALPHA, DELTA)
+    config.ARTIFACTS_DIR = art
+    registry.reload()
+    yield art
+    det_module.BACKBONE_WEIGHTS, config.ARTIFACTS_DIR, model_registry.DEVICE = old
+    registry.reload()
 
 
 def _png(size=(300, 260), seed=0, fmt="PNG"):
@@ -32,9 +83,35 @@ def _assert_error(r, status, code):
     assert set(r.json()) == {"error"} and r.json()["error"]["code"] == code
 
 
-def test_models_lists_banks_sorted():
-    ids = [m["model_id"] for m in client.get("/models").json()]
-    assert MODEL in ids and ids == sorted(ids) and len(ids) == 8
+def test_models_lists_only_banks_with_a_matching_tau():
+    models = client.get("/models").json()
+    assert [m["model_id"] for m in models] == [MODEL.replace("m100", "m10"), MODEL]
+    m = models[1]
+    assert m["alpha"] == ALPHA and m["delta"] == DELTA and m["review_band"] is None
+    assert (
+        m["tau"]
+        == json.loads(
+            (
+                config.ARTIFACTS_DIR
+                / "scores"
+                / MODEL
+                / f"thresholds/alpha{ALPHA:g}_delta{DELTA:g}.json"
+            ).read_text()
+        )["tau"]
+    )
+
+
+def test_score_matches_the_detector_and_model_loads_once(monkeypatch):
+    model = registry.get(MODEL)
+    model._detector = None
+    loads = []
+    real = det_module.load_detector
+    monkeypatch.setattr("argus.load_detector", lambda *a, **k: loads.append(1) or real(*a, **k))
+    img = Image.open(io.BytesIO(_png(seed=5)))
+    first, second = _post(_png(seed=5)).json(), _post(_png(seed=5)).json()
+    assert len(loads) == 1  # second request reuses the loaded bank
+    expected = real(model.bank_dir, device="cpu").score(img)[0]
+    assert first["score"] == second["score"] == pytest.approx(expected, rel=1e-5)
 
 
 def test_valid_upload_returns_every_c5_field():
@@ -45,8 +122,27 @@ def test_valid_upload_returns_every_c5_field():
     assert body.verdict == ("defect" if body.score > body.tau else "good")
     view = Image.open(io.BytesIO(base64.b64decode(body.input_png_base64)))
     heat = Image.open(io.BytesIO(base64.b64decode(body.heatmap_png_base64)))
-    assert view.size == heat.size == (224, 224) and heat.mode == "RGBA"
-    assert body.heatmap_range == (1.5, 3.0) and body.latency_ms >= 0
+    assert view.size == heat.size == (672, 672) and heat.mode == "RGBA"
+    lo, hi = body.heatmap_range
+    assert lo <= body.tau < hi and body.latency_ms >= 0
+
+
+@pytest.mark.parametrize("size", [(300, 260), (260, 300), (1024, 1024), (701, 333)])
+def test_hi_res_view_is_the_model_crop(size):
+    # Downscaled back to 224, the 3x view equals C3's input_view: same crop, so it lines up.
+    img = Image.open(io.BytesIO(_png(size=size)))
+    big = inference.hi_res_view(img, "patchcore", (672, 672))
+    small = np.asarray(big.resize((224, 224), Image.BILINEAR), dtype=float)
+    ref = np.asarray(view_transform("patchcore")(img), dtype=float)
+    assert np.abs(small - ref).mean() < 6
+
+
+def test_heatmap_is_smooth_not_blocky():
+    hm = np.zeros((224, 224), np.float32)
+    hm[96:128, 96:128] = 1.0  # a hard-edged block
+    rgba = np.asarray(inference.colour_heatmap(hm, 0.0, 1.0, (672, 672)))
+    alpha = rgba[300:400, 288 - 6 : 288 + 6, 3]  # across the left edge of the block
+    assert len(np.unique(alpha)) > 6  # a ramp over several pixels, not one hard step
 
 
 def test_same_image_same_score():
@@ -63,6 +159,7 @@ def test_other_allowed_formats(fmt, ctype):
 
 def test_unknown_model_is_404():
     _assert_error(_post(_png(), model="../../etc/passwd"), 404, "model_not_found")
+    _assert_error(_post(_png(), model=MODEL.replace("m100", "m1")), 404, "model_not_found")
 
 
 def test_not_an_image_type_is_415():
@@ -90,6 +187,13 @@ def test_over_10_mb_is_413():
 def test_missing_field_is_400():
     r = client.post("/inspect", data={"model_id": MODEL})
     _assert_error(r, 400, "bad_request")
+
+
+def test_missing_bank_is_503(monkeypatch, tmp_path):
+    model = registry.get(MODEL)
+    monkeypatch.setattr(model, "_detector", None)
+    monkeypatch.setattr(model, "bank_dir", tmp_path / "gone")
+    _assert_error(_post(_png()), 503, "model_unavailable")
 
 
 def test_results_reads_csv_tables(tmp_path, monkeypatch):

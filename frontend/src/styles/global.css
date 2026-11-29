@@ -141,7 +141,7 @@ select {
   background: var(--glass); border: 1px solid rgba(255, 255, 255, 0.08);
   backdrop-filter: blur(26px); -webkit-backdrop-filter: blur(26px);
 }
-.preview, .heat { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; border-radius: 10px; }
+.preview, .heat, .view { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; border-radius: 10px; }
 .past-split .preview { opacity: 0; }
 /* Afterwards the input keeps a faded copy of what went in. */
 .phase-done .preview { opacity: 0.3; filter: grayscale(1); transition: opacity 0.6s ease; }
@@ -151,7 +151,7 @@ select {
 .phase-done .heat { opacity: var(--heat, 1); transition: opacity 0.12s linear; }
 .waiting { position: absolute; inset: 0; display: grid; place-items: center; font-family: var(--mono); font-size: 13px; color: var(--ink-3); }
 
-/* Patches. Each tile shows its slice of the model's 224 x 224 input view. */
+/* Patches. Each tile shows its slice of the model's input view. */
 .tiles { position: absolute; inset: 0; display: grid; grid-template-columns: repeat(8, 1fr); grid-template-rows: repeat(8, 1fr); }
 .tiles span { background-size: 800% 800%; will-change: transform, opacity; }
 /* Input: the image splits into patches, which fly right into the memory bank. */
@@ -168,6 +168,10 @@ select {
   transition: transform 0.65s var(--settle) var(--d), opacity 0.4s ease-out var(--d);
 }
 .past-heat .out .tiles span { transform: none; transition: transform 0.3s var(--settle); }
+/* Then the whole view (sent at 3x) takes over from the 64 tiles, so the final frame is seamless. */
+.view { opacity: 0; }
+.past-hold .view { opacity: 1; }
+.past-hold .out .tiles { visibility: hidden; }
 
 /* The memory bank in the middle. */
 .core {

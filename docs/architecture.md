@@ -602,9 +602,9 @@ Response:
 | `score` | float | The image score from C3's `Detector.score`. |
 | `tau`, `review_band` | | As in `/models` for this model. |
 | `verdict` | `"good"`, `"defect"` or `"review"` | See the rule below. |
-| `input_png_base64` | string | Base64 PNG of C3's `input_view(image)`: the image as the model sees it, resized and cropped. |
-| `heatmap_png_base64` | string | Base64 RGBA PNG of the heatmap, colour-mapped, the same size as the input view, so it overlays it pixel for pixel. |
-| `heatmap_range` | [float, float] | The score values mapped to the bottom and top of the colour scale. |
+| `input_png_base64` | string | Base64 PNG of C3's `input_view(image)`: the image as the model sees it, resized and cropped. The backend sends it at 3× the input size, cut from the same region of the original at native resolution, so the demo stays sharp. |
+| `heatmap_png_base64` | string | Base64 RGBA PNG of the heatmap, colour-mapped, the same size as the input view, so it overlays it pixel for pixel. The float map is upsampled (bicubic) before colouring, so it shows no patch blocks or colour banding. |
+| `heatmap_range` | [float, float] | The score values mapped to the bottom and top of the colour scale. From calibration scores only: the lowest calib score to `tau + (tau - lowest)`, so `tau` sits mid-scale. |
 | `latency_ms` | float | Server time from receiving the decoded image to the response being ready. Excludes upload time. |
 
 **Verdict rule** (strict comparisons, as in C4):

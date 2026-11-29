@@ -258,6 +258,8 @@ export default function InspectPage() {
                     />
                   ))}
                 </div>
+                {/* Once the tiles land, one continuous image replaces them: no tile seams. */}
+                <img className="view" src={`data:image/png;base64,${result.input_png_base64}`} alt="" />
                 <img className="heat" src={`data:image/png;base64,${result.heatmap_png_base64}`} alt="Anomaly heatmap" />
               </>
             ) : (
@@ -321,7 +323,7 @@ export default function InspectPage() {
 
       {error && <p className="error" role="alert">{error}</p>}
       {/* Remove once P3.2 serves trained banks through argus.load_detector(). */}
-      <p className="fine">Scores come from a stand-in detector until the trained memory banks are served.</p>
+      <p className="fine">Scores come from the PatchCore memory bank you picked. τ was fitted on its calibration images only.</p>
     </main>
   );
 }
