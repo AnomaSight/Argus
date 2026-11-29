@@ -96,23 +96,30 @@ def evaluate(run_dir: Path, alpha: float, delta: float, data_dir: Path | None = 
     }
 
 
-def summarise(per_seed: pd.DataFrame) -> pd.DataFrame:
-    """One row per setting: mean/min/max of each metric, CI envelope, mean costs."""
+def summarise(
+    per_seed: pd.DataFrame, keys=("setting",), metrics=METRICS, costs=COSTS
+) -> pd.DataFrame:
+    """One row per `keys` group: mean/min/max of each metric, CI envelope, mean costs."""
     rows = []
-    for setting, g in per_seed.groupby("setting", sort=False):
-        row = {"setting": setting, "seeds": len(g)}
-        for m in METRICS:
+    for group, g in per_seed.groupby(list(keys), sort=False):
+        row = dict(zip(keys, group, strict=True)) | {"seeds": len(g)}
+        for m in metrics:
             row |= {m: g[m].mean(), f"{m}_min": g[m].min(), f"{m}_max": g[m].max()}
             if m in ("fpr", "recall"):
                 row |= {
                     f"{m}_ci_low": g[f"{m}_ci_low"].min(),
                     f"{m}_ci_high": g[f"{m}_ci_high"].max(),
                 }
-        row |= {k: g[k].mean() for k in COSTS}
+        row |= {k: g[k].mean() for k in costs}
         rows.append(row)
-    out = pd.DataFrame(rows)
+    return sort_settings(pd.DataFrame(rows), list(keys))
+
+
+def sort_settings(df: pd.DataFrame, by: list[str]) -> pd.DataFrame:
+    """Sort by `by`, with settings in SETTING_ORDER rather than alphabetically."""
     order = {s: i for i, s in enumerate(SETTING_ORDER)}
-    return out.sort_values("setting", key=lambda s: s.map(order)).reset_index(drop=True)
+    key = lambda c: c.map(order) if c.name == "setting" else c  # noqa: E731
+    return df.sort_values(by, key=key).reset_index(drop=True)
 
 
 def _cell(row, m: str, ci: bool = False) -> str:
@@ -184,10 +191,7 @@ def build_report(
         )
     if not results:
         return None
-    order = {s: i for i, s in enumerate(SETTING_ORDER)}
-    per_seed = pd.DataFrame(results).sort_values(
-        ["setting", "seed"], key=lambda c: c.map(order) if c.name == "setting" else c
-    )
+    per_seed = sort_settings(pd.DataFrame(results), ["setting", "seed"])
     out = artifacts / "results" / dataset / category
     out.mkdir(parents=True, exist_ok=True)
     stem = f"memory_sweep_alpha{alpha:g}"

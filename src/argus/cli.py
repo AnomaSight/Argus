@@ -254,6 +254,20 @@ def cmd_features(args) -> int:
     return 1 if failed else 0
 
 
+def cmd_stress_report(args) -> int:
+    from argus.evaluation.report import load_targets
+    from argus.stress.analysis import build_stress_report
+
+    targets, delta = load_targets()
+    artifacts = args.artifacts or config.artifacts_dir()
+    for alpha in args.alpha or targets:
+        path = build_stress_report(
+            artifacts, args.dataset, args.category, alpha, args.delta or delta
+        )
+        print(_show(path) if path else f"alpha={alpha:g}: no clean thresholds, no table")
+    return 0
+
+
 def build_parser() -> argparse.ArgumentParser:
     ap = argparse.ArgumentParser(prog="argus", description="Argus command line")
     sub = ap.add_subparsers(dest="command", required=True, metavar="COMMAND")
@@ -304,6 +318,16 @@ def build_parser() -> argparse.ArgumentParser:
     )
     rp.add_argument("--skip-pixel", action="store_true", help="leave pixel AUROC and PRO empty")
     rp.set_defaults(func=cmd_report)
+
+    st = sub.add_parser("stress-report", help="FPR and recall at the clean tau under drift (P4.1)")
+    st.add_argument("--dataset", required=True)
+    st.add_argument("--category", required=True)
+    st.add_argument(
+        "--alpha", nargs="+", type=float, help="default: configs/experiments/fpr_targets.yaml"
+    )
+    st.add_argument("--delta", type=float, help="default: from fpr_targets.yaml (0.05)")
+    st.add_argument("--artifacts", type=Path, help="default: $ARGUS_ARTIFACTS_DIR")
+    st.set_defaults(func=cmd_stress_report)
 
     fp = sub.add_parser("features", help="fill the per-image feature cache (A1.4)")
     fp.add_argument("--dataset", required=True, choices=verify.DATASETS)
