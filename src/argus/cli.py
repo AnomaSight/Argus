@@ -385,6 +385,36 @@ def cmd_stress_report(args) -> int:
     return 0
 
 
+def cmd_stress_run(args) -> int:
+    from argus.stress.perturbations import PERTURBATIONS
+    from argus.stress.scoring import stress_one
+
+    artifacts = args.artifacts or config.artifacts_dir()
+    data_dir = args.data_dir or config.data_dir()
+    runs = sorted((artifacts / "scores" / args.dataset).glob("*/*/seed*/run.json"))
+    runs = [
+        r.parent
+        for r in runs
+        if (not args.category or r.parts[-4] in args.category)
+        and (not args.settings or r.parts[-3] in args.settings)
+        and (not args.seeds or r.parts[-2] in {f"seed{s}" for s in args.seeds})
+    ]
+    if not runs:
+        print(f"no clean runs for {args.dataset} under {artifacts / 'scores'}", file=sys.stderr)
+        return 1
+    for run in runs:
+        stress_one(
+            run,
+            artifacts=artifacts,
+            data_dir=data_dir,
+            perturbations=args.perturbations or PERTURBATIONS,
+            device=args.device,
+            batch_size=args.batch_size,
+            force=args.force,
+        )
+    return 0
+
+
 def build_parser() -> argparse.ArgumentParser:
     ap = argparse.ArgumentParser(prog="argus", description="Argus command line")
     sub = ap.add_subparsers(dest="command", required=True, metavar="COMMAND")
@@ -445,6 +475,24 @@ def build_parser() -> argparse.ArgumentParser:
     st.add_argument("--delta", type=float, help="default: from fpr_targets.yaml (0.05)")
     st.add_argument("--artifacts", type=Path, help="default: $ARGUS_ARTIFACTS_DIR")
     st.set_defaults(func=cmd_stress_report)
+
+    sr = sub.add_parser(
+        "stress-run", help="score perturbed eval images with the clean runs' banks (P3.4)"
+    )
+    sr.add_argument("--dataset", required=True, choices=verify.DATASETS)
+    sr.add_argument("--category", nargs="+", help="default: every category with clean runs")
+    sr.add_argument("--settings", nargs="+", help="default: every setting")
+    sr.add_argument("--seeds", "--seed", dest="seeds", nargs="+", type=int)
+    sr.add_argument(
+        "--perturbations", nargs="+", choices=["brightness", "contrast", "blur", "jpeg"],
+        help="default: all four",
+    )  # fmt: skip
+    sr.add_argument("--device", default="auto")
+    sr.add_argument("--batch-size", type=int, default=16)
+    sr.add_argument("--force", action="store_true", help="rescore folders that are done")
+    sr.add_argument("--artifacts", type=Path, help="default: $ARGUS_ARTIFACTS_DIR")
+    sr.add_argument("--data-dir", type=Path, help="default: $ARGUS_DATA_DIR, else <repo>/data")
+    sr.set_defaults(func=cmd_stress_run)
 
     fp = sub.add_parser("features", help="fill the per-image feature cache (A1.4)")
     fp.add_argument("--dataset", required=True, choices=verify.DATASETS)
