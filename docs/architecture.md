@@ -113,7 +113,7 @@ isp_ad/LSM_2/test/points/10_points_lsm2,isp_ad/LSM_2/test/points/10_points_lsm2.
 **Produced by:** the pipeline runner (A2.6, Arvind) for clean runs, and the stress tests (P3.4, Pratyush) for perturbed runs.
 **Read by:** the schema checker (P2.3), the results table (P2.2), pixel metrics (P2.1), stress analysis (P4.1) and spatial lift (P4.5).
 
-A run is one dataset, category, memory setting and seed. Each run writes one folder holding its image scores, its heatmaps and a `run.json`. Analysis code never changes these files. The only thing it adds to a run folder is threshold files under `thresholds/` (C4).
+A run is one dataset, category, memory setting and seed. Each run writes one folder holding its image scores, its heatmaps and a `run.json`. Analysis code never changes these files. The only thing it adds to a run folder is threshold and review-zone files under `thresholds/` (C4).
 
 #### Location
 
@@ -122,7 +122,7 @@ artifacts/scores/{dataset}/{category}/{setting}/seed{n}/
 ├── scores.parquet
 ├── run.json
 ├── heatmaps/{image_id}.npy
-└── thresholds/          (added by calibration, C4)
+└── thresholds/          (added by calibration and the review zone, C4)
 ```
 
 - `{dataset}`, `{category}` and `seed{n}`: exactly as in C1, so a run folder and its split manifest share the same names.
@@ -479,6 +479,42 @@ File contents: every `Threshold` field, plus `schema_version` (`1`), the run's `
 
 `tau`, `config_hash` and `scores_sha256` here are illustrative; `rank`, `m` and `achieved_confidence` are the real values for m = 100 at a 5% target.
 
+#### Review zone (A4.1)
+
+A three-way verdict around τ, fitted on `calib` scores only. Rule `wilks-low-mirror-high-v1`, written in the protocol's "Review zone (A4.1)":
+
+- `tau_low` = the Wilks threshold at the looser target `ratio * alpha` on the same calib scores and `delta`; `tau_high = tau + (tau - tau_low)`.
+- Verdict: `good` if `score <= tau_low`, `defect` if `score > tau_high`, otherwise `review` (strict, as above). At `ratio = 1` both edges equal τ.
+
+```python
+@dataclass(frozen=True)
+class ReviewZone:
+    tau_low: float
+    tau: float
+    tau_high: float
+    alpha: float
+    ratio: float                    # r >= 1
+    delta: float
+    m: int
+    rank: int                       # tau's rank
+    rank_low: int                   # tau_low's rank
+    achieved_confidence: float
+    achieved_confidence_low: float  # for ratio * alpha
+    rule: str = "wilks-low-mirror-high-v1"
+    # .edges -> (tau_low, tau_high); .as_band() -> C5's review_band; .decide(score); .decisions(scores)
+
+def fit_review_zone(calib_scores: ArrayLike, alpha: float, ratio: float, delta: float = 0.05) -> ReviewZone: ...
+def band_outcome(scores: ArrayLike, labels: ArrayLike, zone: ReviewZone, ci_level: float = 0.95) -> BandOutcome: ...
+def save_review_zone(zone: ReviewZone, run_dir: str | Path) -> Path: ...
+def load_review_zone(run_dir: str | Path, alpha: float, ratio: float, delta: float = 0.05) -> ReviewZone: ...
+```
+
+- Module: `argus.calibration.review_zone`. τ comes from `fit_threshold`; Wilks is not re-implemented.
+- `ratio < 1` or `ratio * alpha >= 1` raises `ValueError`; an unsupported (m, alpha) raises `CalibrationSizeError`, as `fit_threshold` does.
+- File: `run_dir/thresholds/review_alpha{alpha:g}_delta{delta:g}_r{ratio:g}.json`, holding `schema_version` (`1`), every `ReviewZone` field, `config_hash` and `scores_sha256`, like a threshold file. A rescored run therefore marks it stale too.
+- `load_review_zone` raises `FileNotFoundError` if it was never fitted, and `ValueError` if it is stale, has another `rule` or `schema_version`, or its `tau` differs from the run's `alpha{alpha:g}_delta{delta:g}.json` when that file exists.
+- `argus review-zone --dataset D --category C` fits and saves every run × target × ratio (`configs/experiments/review_zone.yaml`) from `calib` rows, printing ranks only.
+
 #### Test-set lock
 
 Code that reads `eval_normal` or `test` scores for a run first calls `load_threshold` for that run and target, and stops if it fails. `fit_threshold` only ever receives `calib` rows. This makes the plan's fair-test rule automatic: no τ can be fitted, or refitted, after looking at evaluation scores.
@@ -571,7 +607,7 @@ The memory banks the backend can serve, sorted by `model_id`. A bank is listed o
 | `bank_mb` | float | As in C3's `info`. |
 | `tau` | float | The calibrated cut-off, from the bank's threshold file at the backend's default target. |
 | `alpha`, `delta` | float | The target that `tau` was fitted for. |
-| `review_band` | object or null | `{ "tau_low": float, "tau_high": float }` from the review zone (A4.1), with `tau_low ≤ tau ≤ tau_high`; `null` until a review zone is fitted for this bank. |
+| `review_band` | object or null | `{ "tau_low": float, "tau_high": float }` from the review zone (A4.1), with `tau_low ≤ tau ≤ tau_high`: `load_review_zone(run_dir, alpha, demo_ratio, delta).as_band()`, with `demo_ratio` from `configs/experiments/review_zone.yaml` (C4). `null` until a review zone is fitted for this bank. |
 
 #### `POST /inspect`
 
