@@ -357,6 +357,23 @@ table { width: 100%; border-collapse: collapse; font-size: 15px; font-variant-nu
 th { text-align: left; font-family: var(--mono); font-size: 12px; font-weight: 400; color: var(--ink-3); padding: 10px 16px 10px 0; border-bottom: 1px solid var(--line); white-space: nowrap; }
 td { padding: 12px 16px 12px 0; border-bottom: 1px solid rgba(255, 255, 255, 0.06); }
 td.num, th.num { text-align: right; }
+.table-block header { display: flex; flex-wrap: wrap; align-items: baseline; gap: 6px 14px; }
+.table-sub { font-family: var(--mono); font-size: 12px; color: var(--ink-3); }
+th button { all: unset; cursor: pointer; display: inline-flex; gap: 4px; }
+th button:hover { color: var(--ink); }
+th button:focus-visible { outline: 2px solid var(--ink); outline-offset: 3px; border-radius: 2px; }
+.sort-mark { display: inline-block; width: 1ch; }
+td small { display: block; margin-top: 3px; font-family: var(--mono); font-size: 11px; color: var(--ink-3); white-space: nowrap; }
+td.over { color: var(--review); }
+td.breaks { color: var(--defect); }
+.per-seed { margin-top: 10px; padding: 0 28px; }
+.per-seed summary { cursor: pointer; font-family: var(--mono); font-size: 12px; color: var(--ink-3); width: max-content; }
+.per-seed summary:hover { color: var(--ink); }
+.per-seed .table-block { margin-top: 10px; }
+.key { display: flex; flex-wrap: wrap; gap: 8px 22px; margin-top: 28px; }
+.key span::before { content: ""; display: inline-block; width: 8px; height: 8px; border-radius: 50%; margin-right: 8px; }
+.key .over::before { background: var(--review); }
+.key .breaks::before { background: var(--defect); }
 
 @media (prefers-reduced-motion: reduce) {
   html { scroll-behavior: auto; }
