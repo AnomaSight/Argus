@@ -155,7 +155,7 @@ All metrics are computed per run (setting × seed) at each target by `argus repo
 - Each table row is one (dataset, category, setting, target). Its metrics are the **mean over the three seeds** with the **minimum and maximum** beside it.
 - The FPR and recall intervals shown are the **envelope** of the per-seed Wilson intervals (lowest lower bound, highest upper bound). Counts are not pooled across seeds, because every seed shares the same `test` images.
 - Every per-seed number is published too (`*_seeds.csv`), so no result exists only as an average.
-- A setting **meets** a target when its mean FPR is ≤ α. It **clearly breaks** the target when a seed's Wilson lower bound is above α. On MVTec AD the intervals are about 8–9 points wide (see "Precision limit"), so a difference between settings smaller than that is reported as not resolved, not as a finding.
+- A setting **meets** a target when its mean FPR is ≤ α. It **clearly breaks** the target when even the lowest per-seed Wilson lower bound is above α, so every seed's interval lies above the target. On MVTec AD the intervals are about 8–9 points wide (see "Precision limit"), so a difference between settings smaller than that is reported as not resolved, not as a finding.
 
 ## Fair-test rules
 
@@ -172,7 +172,7 @@ All metrics are computed per run (setting × seed) at each target by `argus repo
 - **Data:** MVTec AD, every category, setting and seed. Only `eval_normal` and `test` images are perturbed; calibration images never are.
 - **Perturbations:** brightness, contrast, Gaussian blur and JPEG compression, five severities each (`configs/experiments/stress.yaml`, P2.4). They are applied to the original image before preprocessing, and they are deterministic.
 - **Scoring:** the clean run's memory bank and the clean run's τ (C2 stress folders). τ is never refitted on perturbed images.
-- **Reported:** FPR and recall with Wilson intervals at every severity, the first severity where mean FPR exceeds α, the first where a Wilson lower bound exceeds α (a clear break), and whether smaller banks break earlier.
+- **Reported:** FPR and recall with Wilson intervals at every severity, the first severity where mean FPR exceeds α, the first where it clearly breaks (as defined above), and whether smaller banks break earlier.
 
 ## Review zone (A4.1)
 
@@ -185,3 +185,4 @@ Changes to this protocol after the first score file exists. None yet.
 Before the first score file:
 
 - **2026-11-29, ASO normalisation (A2.2, D1): Eq. 6 as written → min-max on both axes.** Measured on support-set greedy curves only (no score file existed). With Eq. 6, k*/k₁₀ was 0.563 / 0.591 / 0.577 on hazelnut and 0.474 / 0.473 / 0.478 on screw (seeds 20260801–03), against ASO Table 2's 0.168 and 0.130; an official-style sampler, all 391 hazelnut train images and no projection left it unchanged (0.54–0.56). Min-max gives 0.160 / 0.145 / 0.148 and 0.130 / 0.123 / 0.128, which is k* ≈ 1.3–1.6% of the support patches, the auto-sized setting the study plans to compare (about 1–1.7%, about 86% below `m10`). Chosen because it matches the paper's reported sizes; not tuned on any evaluation or test score. WRN-101 and the paper's 10 trials remain untested.
+- **2026-11-29, "clearly breaks" (P4.1): "a seed's" → "the lowest per-seed" Wilson lower bound above α.** Wording fix so the protocol matches the stress tables and the Results page, which mark a clear break only when every seed's interval lies above the target. Decided before any score file; no result involved.
