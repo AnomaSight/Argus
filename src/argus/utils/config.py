@@ -1,8 +1,8 @@
 """Repo-wide path defaults shared by the CLI and the data modules.
 
-``ARGUS_DATA_DIR`` and ``ARGUS_ARTIFACTS_DIR`` come from the environment; a relative value is
-taken relative to the repo root, as in ``.env.example``. Unset, they default to ``<repo>/data``
-and ``<repo>/artifacts``.
+``ARGUS_DATA_DIR``, ``ARGUS_ARTIFACTS_DIR`` and ``ARGUS_FEATURES_DIR`` come from the
+environment; a relative value is taken relative to the repo root, as in ``.env.example``.
+Unset, they default to ``<repo>/data``, ``<repo>/artifacts`` and ``<artifacts>/features``.
 """
 
 from __future__ import annotations
@@ -27,3 +27,10 @@ def data_dir() -> Path:
 def artifacts_dir() -> Path:
     """``$ARGUS_ARTIFACTS_DIR``, else ``<repo>/artifacts``."""
     return _env_dir("ARGUS_ARTIFACTS_DIR", "artifacts")
+
+
+def features_dir() -> Path:
+    """``$ARGUS_FEATURES_DIR``, else ``artifacts_dir()/features`` (A1.4's feature cache)."""
+    if os.environ.get("ARGUS_FEATURES_DIR"):
+        return _env_dir("ARGUS_FEATURES_DIR", "")
+    return artifacts_dir() / "features"
