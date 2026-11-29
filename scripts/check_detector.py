@@ -4,7 +4,7 @@ Needs the saved banks (``argus banks``), the split manifests, the data, the IMAG
 weights and the feature cache (missing calib features are computed into it):
 
     python scripts/check_detector.py [--dataset mvtec_ad] [--category hazelnut] [--seed N]
-        [--device auto] [--n 32] [--json OUT]
+        [--device auto] [--n 32] [--json OUT] [--scores-dir artifacts/scores]
 
 1. Load every setting's bank with ``load_detector``: info, load time, peak memory.
 2. C3 rule 1: ``score_batch`` on N calib images against ``score_images`` on the same images'
@@ -14,6 +14,19 @@ weights and the feature cache (missing calib features are computed into it):
    the largest heatmap difference is reported too.
 4. One backbone for all four banks.
 5. Timing: ms per image for ``score`` (batch 1) and ``score_batch`` (batch 16).
+
+With ``--scores-dir PATH`` (A2.8), also C3 rule 1 against the run's **score file**, for each
+setting's ``PATH/{dataset}/{category}/{setting}/seed{n}/``:
+
+6. Read only the ``calib`` rows of ``scores.parquet`` (a ``role == "calib"`` filter), load each
+   row's image through the manifest's ``path`` (``split_manifest`` from ``run.json``, resolved
+   against ``$ARGUS_ARTIFACTS_DIR``, else ``run_dir.parents[4]``, as ``check_run`` does), and run
+   ``load_detector(bank).score_batch(images, batch_size=8)``. The bank's ``config_hash`` must
+   equal ``run.json``'s.
+7. Scores against the file's ``score`` at rtol=1e-4, atol=1e-5; heatmaps rounded to float16
+   against the stored float16 heatmaps, passing where every difference is at most one float16
+   step at the stored value (``np.spacing``). Results go into the JSON under ``vs_file``; the
+   script exits 1 if any setting fails.
 """
 
 from __future__ import annotations
@@ -21,12 +34,14 @@ from __future__ import annotations
 import argparse
 import json
 import math
+import os
 import resource
 import sys
 import time
 from pathlib import Path
 
 import numpy as np
+import pyarrow.parquet as pq
 import torch
 
 from argus import detector as D
@@ -66,6 +81,42 @@ def compare(a_s, a_m, b_s, b_m) -> dict:
     }
 
 
+def run_dir_for(scores_dir: Path, info: dict) -> Path:
+    return (Path(scores_dir) / info["dataset"] / info["category"] / info["setting"]
+            / f"seed{info['seed']}")  # fmt: skip
+
+
+def against_file(det, run_dir: Path, batch_size: int = 8) -> dict:
+    """C3 rule 1 against the run's score file, on its calib rows only."""
+    run = json.loads((run_dir / "run.json").read_text())
+    calib = pq.read_table(run_dir / "scores.parquet", filters=[("role", "==", "calib")])
+    calib = calib.to_pandas()
+    env = os.environ.get("ARGUS_ARTIFACTS_DIR")
+    root = Path(env) if env else run_dir.parents[4]  # check_run's rule
+    paths = {r["image_id"]: r["path"] for r in splits.read_manifest(root / run["split_manifest"])}
+    images = [load_image(config.data_dir(), paths[i]) for i in calib.image_id]
+    scores, maps = det.score_batch(images, batch_size=batch_size)
+    file_scores = calib.score.to_numpy(np.float32)
+    stored = np.stack([np.load(run_dir / h) for h in calib.heatmap_path])
+    ours16 = maps.astype(np.float16)
+    diff = np.abs(ours16.astype(np.float32) - stored.astype(np.float32))
+    step = np.spacing(np.abs(stored)).astype(np.float32)  # one float16 step at the value
+    sdiff = np.abs(scores.astype(np.float64) - file_scores.astype(np.float64))
+    return {
+        "rows": len(calib),
+        "config_hash_match": det.info["config_hash"] == run["config_hash"],
+        "score_max_abs": float(sdiff.max()),
+        "score_max_rel": float((sdiff / np.abs(file_scores)).max()),
+        "score_exact": bool(np.array_equal(scores, file_scores)),
+        "score_pass": bool(np.allclose(scores, file_scores, rtol=RTOL, atol=ATOL)),
+        "heatmap_max_abs_float32": float(np.abs(maps - stored.astype(np.float32)).max()),
+        "heatmap_max_abs_float16": float(diff.max()),
+        "heatmap_max_steps": float((diff / step).max()),
+        "heatmap_pass": bool((diff <= step).all()),
+        "device": run["device"],
+    }
+
+
 def main(argv=None) -> None:
     p = argparse.ArgumentParser(description=__doc__.splitlines()[0])
     p.add_argument("--dataset", default="mvtec_ad", choices=verify.DATASETS)
@@ -74,6 +125,10 @@ def main(argv=None) -> None:
     p.add_argument("--device", default="auto")
     p.add_argument("--n", type=int, default=32, help="calib images")
     p.add_argument("--json", type=Path)
+    p.add_argument(
+        "--scores-dir", type=Path, default=None,
+        help="also compare score_batch with these C2 run folders (calib rows)",
+    )  # fmt: skip
     args = p.parse_args(argv)
     dev = resolve_device(args.device)
     preset = verify.load_config(args.dataset)["preprocess"]
@@ -148,8 +203,28 @@ def main(argv=None) -> None:
             f"{max(v['max_heatmap'] for v in r2):.1e}) | score {r['score_ms']:.1f} ms, "
             f"score_batch(16) {r['score_batch_16_ms']:.1f} ms/image"
         )
+    failed = False
+    if args.scores_dir:
+        out["vs_file"] = {}
+        print(f"against the score files under {args.scores_dir} (calib rows, batch_size 8):")
+        for s, det in dets.items():
+            v = out["vs_file"][s] = against_file(det, run_dir_for(args.scores_dir, det.info))
+            ok = v["config_hash_match"] and v["score_pass"] and v["heatmap_pass"]
+            failed |= not ok
+            print(
+                f"  {s:5s} {v['rows']} rows | {'pass' if ok else 'FAIL'} | score max abs "
+                f"{v['score_max_abs']:.2e} rel {v['score_max_rel']:.2e}"
+                f"{' (exact)' if v['score_exact'] else ''} | heatmap float32 "
+                f"{v['heatmap_max_abs_float32']:.1e}, as float16 "
+                f"{v['heatmap_max_abs_float16']:.1e} ({v['heatmap_max_steps']:.2f} steps) | "
+                f"config_hash {'match' if v['config_hash_match'] else 'MISMATCH'} | file "
+                f"written on {v['device']}"
+            )
     if args.json:
+        args.json.parent.mkdir(parents=True, exist_ok=True)
         args.json.write_text(json.dumps(out, indent=2, default=str) + "\n")
+    if failed:
+        sys.exit(1)
 
 
 if __name__ == "__main__":
