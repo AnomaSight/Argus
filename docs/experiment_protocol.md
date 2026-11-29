@@ -180,6 +180,8 @@ A three-way decision (good, review, defect) with a band around τ, fitted on cal
 
 ## Change log
 
+**First score file: 2026-11-29, A2.8 (#29).** `argus run` at `main` `b2cc7bd3e2c38afa1b53f31844efe9c9ec59cd3d` wrote `scores/mvtec_ad/hazelnut/{m100,m10,m1,aso}/seed20260801`. Everything above was fixed before it (rule 1). Any later change is logged below with its date and reason. The review-zone band rule (A4.1) is still to be written, before any test result is looked at.
+
 Changes to this protocol after the first score file exists. None yet.
 
 Before the first score file:
