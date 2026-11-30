@@ -705,6 +705,136 @@ Per 1,000 items at a defect share of 1%, from the per-group mean rates (protocol
 
 Figures are P4.2's (Pratyush), drawn from `artifacts/results/review_zone/`.
 
+## ASO early stopping (A4.3, optional): setup time against full ASO
+
+**Question.** ASO (A2.2) picks k\* from the greedy curve d(k), but it needs the whole curve up to k₁₀, so it saves inference time and not setup time. Can greedy stop as soon as the curve says enough, and what does that do to k\*, setup time, FPR and recall?
+
+**Rule** (protocol, "ASO early stopping (A4.3, optional side study)", committed before any early-stop metric existed: `ab3d355`, 2026-12-01 02:40 IST):
+1. While greedy runs, keep U(k) = min over j ≤ k of √(k̃(j)² + (d(j) / d(2))²), with k̃ = (k − 1) / (k₁₀ − 1) known from the start.
+2. Stop at the first k with U(k) ≤ k̃(k). This is **certified**: min-max's d̃ only shrinks as the unknown d₁₀ grows, so U bounds the best R so far, and every later k has R ≥ k̃ > k̃(k_stop). So full ASO's k\* ≤ k_stop.
+3. Extrapolate d₁₀ with a log-log line over k ∈ [k_stop / 2, k_stop], clipped to ≤ d(k_stop).
+4. k\*_es = the min-max argmin over 1..k_stop with that d̂₁₀. No free parameter in the stop; the ½ window was chosen on these support curves only.
+
+**How it is run.** `python scripts/aso_early_stop.py --dataset mvtec_ad` and `--dataset isp_ad`.
+- **Curves and costs** come from each run's recorded `m10/greedy.npz`: a stopped run is a prefix of the recorded one. Seconds are the recorded CPU greedy times of the bank builds.
+- **Live check:** hazelnut and LSM_1 seed 01 re-ran greedy on the CPU with the stop on; order and d equal the recorded prefix exactly.
+- **Early-stopped banks** are `m10`'s first k\*_es patches. They are scored with the study's scoring on MPS where k\*_es ≠ k\* (4 runs); elsewhere they are the `aso` bank. One such run per dataset was re-scored too and is bit-identical to its `scores.parquet`.
+- **Metrics** are image level only: τ from `calib` only, FPR, recall, point recall and image AUROC as in `argus report`. Full ASO through the same code equals `argus report`'s `aso` rows to 1e-12.
+- Outputs: `artifacts/results/aso_early_stop/`.
+
+### Curves and setup time (CPU greedy)
+
+| Dataset | Category | Seed | k10 | k* (full) | k_stop (k_stop/k10) | k*_es | d̂10/d10 | s(k*) | s(k_stop) | s(k10) = aso_search_s | Saved | Live s(k_stop) |
+|---|---|---|---|---|---|---|---|---|---|---|---|---|
+| mvtec_ad | hazelnut | 01 | 15,680 | 2,501 | 8,005 (0.51) | 2,501 | 1.055 | 3.8 | 11.8 | 23.1 | 49% | 12.1 |
+| mvtec_ad | hazelnut | 02 | 15,680 | 2,267 | 7,589 (0.48) | 2,267 | 1.061 | 3.5 | 11.4 | 23.3 | 51% |  |
+| mvtec_ad | hazelnut | 03 | 15,680 | 2,319 | 7,795 (0.50) | 2,292 (-1.2%) | 1.054 | 3.6 | 11.5 | 22.9 | 50% |  |
+| mvtec_ad | screw | 01 | 12,544 | 1,632 | 4,937 (0.39) | 1,632 | 0.998 | 2.1 | 6.1 | 15.2 | 60% |  |
+| mvtec_ad | screw | 02 | 12,544 | 1,547 | 4,928 (0.39) | 1,547 | 1.000 | 2.0 | 6.1 | 15.2 | 60% |  |
+| mvtec_ad | screw | 03 | 12,544 | 1,608 | 4,975 (0.40) | 1,608 | 1.010 | 2.1 | 6.1 | 15.2 | 60% |  |
+| isp_ad | LSM_2 | 01 | 30,720 | 2,646 | 9,529 (0.31) | 2,646 | 1.018 | 8.1 | 26.8 | 84.2 | 68% |  |
+| isp_ad | LSM_2 | 02 | 30,720 | 3,118 | 11,164 (0.36) | 3,061 (-1.8%) | 1.011 | 8.6 | 30.5 | 84.6 | 64% |  |
+| isp_ad | LSM_2 | 03 | 30,720 | 2,949 | 10,693 (0.35) | 2,949 | 1.011 | 8.8 | 30.9 | 87.2 | 65% |  |
+| isp_ad | LSM_1 | 01 | 30,720 | 3,206 | 11,854 (0.39) | 3,206 | 1.024 | 9.0 | 32.4 | 83.6 | 61% | 32.6 |
+| isp_ad | LSM_1 | 02 | 30,720 | 3,012 | 10,783 (0.35) | 3,012 | 1.022 | 9.2 | 31.5 | 86.4 | 64% |  |
+| isp_ad | LSM_1 | 03 | 30,720 | 3,203 | 11,390 (0.37) | 3,203 | 1.018 | 9.3 | 31.6 | 82.9 | 62% |  |
+| isp_ad | ASM | 01 | 30,720 | 2,823 | 10,159 (0.33) | 2,570 (-9.0%) | 1.010 | 7.9 | 27.8 | 83.5 | 67% |  |
+| isp_ad | ASM | 02 | 30,720 | 2,443 | 9,141 (0.30) | 2,443 | 1.016 | 7.1 | 25.0 | 83.7 | 70% |  |
+| isp_ad | ASM | 03 | 30,720 | 2,476 | 9,618 (0.31) | 2,436 (-1.6%) | 1.015 | 7.2 | 26.4 | 83.4 | 68% |  |
+
+s(k) is the seconds of greedy, setup included, to reach k points. Saved = 1 − s(k_stop) / s(k₁₀). Live s(k_stop) is the stopped re-run, which includes the stop's own per-step check.
+
+### FPR, recall and AUROC: full ASO against early stop
+
+#### mvtec_ad, α = 0.1
+
+| Category | Setting | k (per seed) | FPR | Recall | Image AUROC | Reading |
+|---|---|---|---|---|---|---|
+| hazelnut | full ASO | 2,501, 2,267, 2,319 | 0.025 (0.000–0.053) | 0.990 (0.986–1.000) | 0.999 (0.999–1.000) | |
+| hazelnut | early stop | 2,501, 2,267, 2,292* | 0.025 (0.000–0.053) | 0.990 (0.986–1.000) | 0.999 (0.999–1.000) | |
+| hazelnut | Δ (early − full) | 1 of 3 changed | +0.0000 (+0.0000 to +0.0000) | +0.0000 (+0.0000 to +0.0000) | +0.0000 (+0.0000 to +0.0000) | not resolved (Δ = 0 on every seed), AUROC flat |
+| screw | full ASO | 1,632, 1,547, 1,608 | 0.046 (0.020–0.059) | 0.700 (0.655–0.756) | 0.931 (0.925–0.935) | |
+| screw | early stop | 1,632, 1,547, 1,608 | 0.046 (0.020–0.059) | 0.700 (0.655–0.756) | 0.931 (0.925–0.935) | |
+| screw | Δ (early − full) | 0 of 3 changed | +0.0000 (+0.0000 to +0.0000) | +0.0000 (+0.0000 to +0.0000) | +0.0000 (+0.0000 to +0.0000) | identical by construction |
+
+#### mvtec_ad, α = 0.05
+
+| Category | Setting | k (per seed) | FPR | Recall | Image AUROC | Reading |
+|---|---|---|---|---|---|---|
+| hazelnut | full ASO | 2,501, 2,267, 2,319 | 0.005 (0.000–0.015) | 0.976 (0.943–1.000) | 0.999 (0.999–1.000) | |
+| hazelnut | early stop | 2,501, 2,267, 2,292* | 0.005 (0.000–0.015) | 0.976 (0.943–1.000) | 0.999 (0.999–1.000) | |
+| hazelnut | Δ (early − full) | 1 of 3 changed | +0.0000 (+0.0000 to +0.0000) | +0.0000 (+0.0000 to +0.0000) | +0.0000 (+0.0000 to +0.0000) | not resolved (Δ = 0 on every seed), AUROC flat |
+| screw | full ASO | 1,632, 1,547, 1,608 | 0.020 (0.000–0.030) | 0.538 (0.479–0.655) | 0.931 (0.925–0.935) | |
+| screw | early stop | 1,632, 1,547, 1,608 | 0.020 (0.000–0.030) | 0.538 (0.479–0.655) | 0.931 (0.925–0.935) | |
+| screw | Δ (early − full) | 0 of 3 changed | +0.0000 (+0.0000 to +0.0000) | +0.0000 (+0.0000 to +0.0000) | +0.0000 (+0.0000 to +0.0000) | identical by construction |
+
+#### isp_ad, α = 0.1
+
+| Category | Setting | k (per seed) | FPR | Recall | Point recall | Image AUROC | Reading |
+|---|---|---|---|---|---|---|---|
+| LSM_2 | full ASO | 2,646, 3,118, 2,949 | 0.048 (0.020–0.075) | 0.948 (0.938–0.969) | 0.848 (0.818–0.909) | 0.988 (0.979–0.994) | |
+| LSM_2 | early stop | 2,646, 3,061*, 2,949 | 0.050 (0.025–0.075) | 0.948 (0.938–0.969) | 0.848 (0.818–0.909) | 0.987 (0.979–0.993) | |
+| LSM_2 | Δ (early − full) | 1 of 3 changed | +0.0017 (+0.0000 to +0.0050) | +0.0000 (+0.0000 to +0.0000) | +0.0000 (+0.0000 to +0.0000) | -0.0001 (-0.0004 to +0.0000) | not resolved, AUROC flat |
+| LSM_1 | full ASO | 3,206, 3,012, 3,203 | 0.077 (0.060–0.105) | 0.670 (0.621–0.737) | 0.500 (0.413–0.609) | 0.902 (0.886–0.915) | |
+| LSM_1 | early stop | 3,206, 3,012, 3,203 | 0.077 (0.060–0.105) | 0.670 (0.621–0.737) | 0.500 (0.413–0.609) | 0.902 (0.886–0.915) | |
+| LSM_1 | Δ (early − full) | 0 of 3 changed | +0.0000 (+0.0000 to +0.0000) | +0.0000 (+0.0000 to +0.0000) | +0.0000 (+0.0000 to +0.0000) | +0.0000 (+0.0000 to +0.0000) | identical by construction |
+| ASM | full ASO | 2,823, 2,443, 2,476 | 0.052 (0.050–0.055) | 0.514 (0.270–0.676) | 0.439 (0.195–0.634) | 0.943 (0.929–0.952) | |
+| ASM | early stop | 2,570*, 2,443, 2,436* | 0.053 (0.050–0.055) | 0.532 (0.270–0.689) | 0.463 (0.195–0.659) | 0.944 (0.929–0.952) | |
+| ASM | Δ (early − full) | 2 of 3 changed | +0.0017 (+0.0000 to +0.0050) | +0.0180 (+0.0000 to +0.0405) | +0.0244 (+0.0000 to +0.0488) | +0.0008 (+0.0000 to +0.0024) | not resolved, AUROC flat |
+
+#### isp_ad, α = 0.05
+
+| Category | Setting | k (per seed) | FPR | Recall | Point recall | Image AUROC | Reading |
+|---|---|---|---|---|---|---|---|
+| LSM_2 | full ASO | 2,646, 3,118, 2,949 | 0.022 (0.010–0.040) | 0.913 (0.885–0.948) | 0.747 (0.667–0.848) | 0.988 (0.979–0.994) | |
+| LSM_2 | early stop | 2,646, 3,061*, 2,949 | 0.022 (0.010–0.040) | 0.913 (0.885–0.948) | 0.747 (0.667–0.848) | 0.987 (0.979–0.993) | |
+| LSM_2 | Δ (early − full) | 1 of 3 changed | +0.0000 (+0.0000 to +0.0000) | +0.0000 (+0.0000 to +0.0000) | +0.0000 (+0.0000 to +0.0000) | -0.0001 (-0.0004 to +0.0000) | not resolved, AUROC flat |
+| LSM_1 | full ASO | 3,206, 3,012, 3,203 | 0.015 (0.010–0.020) | 0.488 (0.379–0.579) | 0.275 (0.152–0.370) | 0.902 (0.886–0.915) | |
+| LSM_1 | early stop | 3,206, 3,012, 3,203 | 0.015 (0.010–0.020) | 0.488 (0.379–0.579) | 0.275 (0.152–0.370) | 0.902 (0.886–0.915) | |
+| LSM_1 | Δ (early − full) | 0 of 3 changed | +0.0000 (+0.0000 to +0.0000) | +0.0000 (+0.0000 to +0.0000) | +0.0000 (+0.0000 to +0.0000) | +0.0000 (+0.0000 to +0.0000) | identical by construction |
+| ASM | full ASO | 2,823, 2,443, 2,476 | 0.020 (0.005–0.035) | 0.149 (0.041–0.243) | 0.146 (0.049–0.244) | 0.943 (0.929–0.952) | |
+| ASM | early stop | 2,570*, 2,443, 2,436* | 0.020 (0.005–0.035) | 0.149 (0.041–0.243) | 0.146 (0.049–0.244) | 0.944 (0.929–0.952) | |
+| ASM | Δ (early − full) | 2 of 3 changed | +0.0000 (+0.0000 to +0.0000) | +0.0000 (+0.0000 to +0.0000) | +0.0000 (+0.0000 to +0.0000) | +0.0008 (+0.0000 to +0.0024) | not resolved, AUROC flat |
+
+#### isp_ad, α = 0.02
+
+| Category | Setting | k (per seed) | FPR | Recall | Point recall | Image AUROC | Reading |
+|---|---|---|---|---|---|---|---|
+| LSM_2 | full ASO | 2,646, 3,118, 2,949 | 0.012 (0.000–0.035) | 0.865 (0.802–0.948) | 0.606 (0.424–0.848) | 0.988 (0.979–0.994) | |
+| LSM_2 | early stop | 2,646, 3,061*, 2,949 | 0.012 (0.000–0.035) | 0.865 (0.802–0.948) | 0.606 (0.424–0.848) | 0.987 (0.979–0.993) | |
+| LSM_2 | Δ (early − full) | 1 of 3 changed | +0.0000 (+0.0000 to +0.0000) | +0.0000 (+0.0000 to +0.0000) | +0.0000 (+0.0000 to +0.0000) | -0.0001 (-0.0004 to +0.0000) | not resolved, AUROC flat |
+| LSM_1 | full ASO | 3,206, 3,012, 3,203 | 0.005 (0.005–0.005) | 0.189 (0.000–0.326) | 0.080 (0.000–0.130) | 0.902 (0.886–0.915) | |
+| LSM_1 | early stop | 3,206, 3,012, 3,203 | 0.005 (0.005–0.005) | 0.189 (0.000–0.326) | 0.080 (0.000–0.130) | 0.902 (0.886–0.915) | |
+| LSM_1 | Δ (early − full) | 0 of 3 changed | +0.0000 (+0.0000 to +0.0000) | +0.0000 (+0.0000 to +0.0000) | +0.0000 (+0.0000 to +0.0000) | +0.0000 (+0.0000 to +0.0000) | identical by construction |
+| ASM | full ASO | 2,823, 2,443, 2,476 | 0.012 (0.005–0.015) | 0.068 (0.014–0.122) | 0.057 (0.024–0.073) | 0.943 (0.929–0.952) | |
+| ASM | early stop | 2,570*, 2,443, 2,436* | 0.012 (0.005–0.015) | 0.068 (0.014–0.122) | 0.057 (0.024–0.073) | 0.944 (0.929–0.952) | |
+| ASM | Δ (early − full) | 2 of 3 changed | +0.0000 (+0.0000 to +0.0000) | +0.0000 (+0.0000 to +0.0000) | +0.0000 (+0.0000 to +0.0000) | +0.0008 (+0.0000 to +0.0024) | not resolved, AUROC flat |
+
+Mean (min–max) over seeds; Δ is paired per seed. * marks a seed whose k\*_es differs from k\*; the other seeds use the `aso` bank itself (identical by construction). Image level only. τ is refitted on each early-stopped bank's own `calib` scores; it came out unchanged in every changed run at every target.
+
+### Readings
+
+1. **(a) Setup saved.** Greedy stops at 0.30–0.51 of k₁₀, and ASO's real setup time falls by 49–70%:
+   - hazelnut 22.9–23.3 s → 11.4–11.8 s;
+   - screw 15.2 s → 6.1 s;
+   - ISP-AD 82.9–87.2 s → 25.0–32.4 s.
+
+   The live re-runs take 12.1 s against 11.8 s recorded (hazelnut) and 32.6 s against 32.4 s (LSM_1), so the stop's own check costs under 3%. Greedy still runs 3–4 times past k\* (k\*/k_stop = 0.26–0.33): that is the price of the certificate.
+2. **(b) k\* is unchanged in 11 of 15 runs.** It is within 2% in 3 runs (hazelnut seed 03 −1.2%, ASM seed 03 −1.6%, LSM_2 seed 02 −1.8%) and 9.0% smaller in one (ASM seed 01: 2,570 against 2,823). Every miss is smaller, never larger. d̂₁₀ / d₁₀ is 0.998–1.061. In every run, full ASO's k\* ≤ k_stop, as the proof says.
+3. **(c) Nothing moves.** No FPR, recall or point recall moves under the A3.4 rule at any target on either dataset. AUROC is flat everywhere (largest |mean Δ| 0.0008, ASM), so every row reads "not resolved" or "identical by construction", as expected with 1–2 changed runs per category.
+   - A prefix bank can only raise a score, and τ did not change, so the early-stopped banks only add flags. Their counts move only at α = 0.1 on ISP-AD:
+     - ASM seed 01: +1 false alarm (10 → 11 of 200) and +3 detected defects (44 → 47 of 74, 2 of them point defects: 20 → 22 of 41);
+     - ASM seed 03: +1 defect (50 → 51, a point defect);
+     - LSM_2 seed 02: +1 false alarm (4 → 5).
+   - At α = 0.05 and 0.02, and on MVTec AD at every target, no count changes.
+   - Image scores change for 6 of 301 rows (hazelnut seed 03), 33 of 446 (LSM_2 seed 02), 150 of 424 (ASM seed 01) and 33 of 424 (ASM seed 03), by at most 5.5%, 5.1%, 11.2% and 8.2%.
+4. **(d) What ASO really costs at setup.** The main tables' `aso` "Setup s" (P3.1: 3.6 s hazelnut, 2.1 s screw; A3.4: 7.4–9.2 s ISP-AD) is s(k\*), the time to reach k\*. ASO cannot stop there, because it only knows k\* after running greedy to k₁₀. Its real cost is s(k₁₀) = `aso_search_s`: 23.1 s, 15.2 s and 83.5–85.4 s (category means), as much as `m10` itself. The certified stop roughly halves that on MVTec AD and cuts it to about a third on ISP-AD. The main tables are left as they are; the write-up (5.1) should quote both numbers.
+5. **(e) Limits.**
+   - Image level only: no heatmaps were written for the early-stopped banks, so there is no pixel AUROC or PRO.
+   - Timings are CPU greedy on one Mac, as every bank was built.
+   - 15 runs, 4 of them changed.
+   - The ½ fit window was chosen on these same 15 support curves (before any metric), so k\*_es's agreement with k\* is in-sample. The guarantee k\* ≤ k_stop is not: it is a proof. The stop certifies where k\* lies, not that k\*_es = k\*, which depends on the extrapolated d̂₁₀.
+
 ## Stress tests (P4.1) — draft, no real runs yet
 
 **Question.** A threshold τ fitted on clean calibration images promises FPR ≤ α with 95% confidence, as long as new good images come from the same conditions. Factory conditions drift. How much drift does the promise survive, and do smaller memory banks lose it sooner?
