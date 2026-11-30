@@ -2,7 +2,8 @@
 ``fake-scores``; P2.3 adds ``check-scores``; P2.2 adds ``report``; A1.4 adds ``features``;
 A2.3 adds ``banks``; A2.6 adds ``run``; A2.7 adds ``baseline-report``; A3.1 adds
 ``run-summary``; A4.1 adds ``review-zone``; A3.2 adds ``deng-report``; A3.3 adds
-``check-nesting``; A3.4 adds ``sweep-summary``.
+``check-nesting``; A3.4 adds ``sweep-summary``;
+A4.2 adds ``review-study``.
 
 argus splits --dataset {mvtec_ad,isp_ad} [--category NAME ...] [--seeds N ...]
              [--data-dir DIR] [--out-dir DIR] [--force] [--check]
@@ -19,6 +20,8 @@ argus review-zone --dataset D --category C [--alpha A ...] [--ratio R ...] [--de
 argus deng-report --dataset isp_ad [--category MODALITY ...] [--artifacts DIR]
 argus check-nesting --dataset D [--category NAME ...] [--scores-dir DIR] [--out MD]
 argus sweep-summary --dataset D [--category NAME ...] [--alpha A ...] [--artifacts DIR]
+argus review-study --dataset D [--category NAME ...] [--alpha A ...] [--ratio R ...]
+                   [--artifacts DIR] [--prevalence P]
 """
 
 from __future__ import annotations
@@ -538,6 +541,32 @@ def cmd_sweep_summary(args) -> int:
     return 0
 
 
+def cmd_review_study(args) -> int:
+    from argus.calibration.review_zone import load_review_config
+    from argus.evaluation.report import load_targets
+    from argus.evaluation.review_study import ReviewStudyError, build_review_study
+
+    targets, delta = load_targets()
+    artifacts = args.artifacts or config.artifacts_dir()
+    cats = args.category or [
+        c
+        for c in verify.load_config(args.dataset)["categories"]
+        if (artifacts / "scores" / args.dataset / c).is_dir()
+    ]
+    try:
+        paths = build_review_study(
+            artifacts, args.dataset, cats, args.alpha or targets,
+            args.ratio or load_review_config()[0], delta, args.prevalence,
+        )  # fmt: skip
+    except ReviewStudyError as e:
+        print(f"error: {e}", file=sys.stderr)
+        return 1
+    for p in paths:
+        print(p.with_name(p.name.removesuffix(".csv") + ".md").read_text())
+        print(_show(p))
+    return 0
+
+
 def build_parser() -> argparse.ArgumentParser:
     ap = argparse.ArgumentParser(prog="argus", description="Argus command line")
     sub = ap.add_subparsers(dest="command", required=True, metavar="COMMAND")
@@ -761,6 +790,23 @@ def build_parser() -> argparse.ArgumentParser:
     )
     sw.add_argument("--artifacts", type=Path, help="default: $ARGUS_ARTIFACTS_DIR")
     sw.set_defaults(func=cmd_sweep_summary)
+
+    rv = sub.add_parser(
+        "review-study", help="errors caught against items reviewed, per band (A4.2)"
+    )
+    rv.add_argument("--dataset", required=True, choices=verify.DATASETS)
+    rv.add_argument("--category", nargs="+", help="default: every configured category with runs")
+    rv.add_argument(
+        "--alpha", nargs="+", type=float, help="default: configs/experiments/fpr_targets.yaml"
+    )
+    rv.add_argument(
+        "--ratio", nargs="+", type=float, help="default: configs/experiments/review_zone.yaml"
+    )
+    rv.add_argument("--artifacts", type=Path, help="default: $ARGUS_ARTIFACTS_DIR")
+    rv.add_argument(
+        "--prevalence", type=float, default=0.01, help="defect share for the per-1,000 view"
+    )
+    rv.set_defaults(func=cmd_review_study)
     return ap
 
 
