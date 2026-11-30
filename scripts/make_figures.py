@@ -69,6 +69,10 @@ def memory_figure(csv: Path, out: Path) -> list[Path]:
         if m == "fpr":
             ax.axhline(alpha, ls="--", color="#c0392b", lw=1, label=f"target {alpha:g}")
             ax.legend(frameon=False)
+    # Recall and AUROC on one scale, so a flat AUROC next to a moving recall reads as such.
+    lo = min(df.recall_min.min(), df.image_auroc_min.min())
+    for ax in axes[1:]:
+        ax.set_ylim(max(0.0, lo - 0.05), 1.01)
     fig.suptitle(f"{dataset} / {category}: calibrated at FPR {alpha:g} (mean, seed min-max)")
     return _save(fig, out, f"memory_{dataset}_{category}_alpha{alpha:g}")
 
