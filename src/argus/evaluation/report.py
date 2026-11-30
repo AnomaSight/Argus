@@ -2,8 +2,9 @@
 
 For each run (setting x seed) of a dataset/category: check the folder (P2.3), fit tau on
 `calib` rows only and save it (C4), then, behind the test-set lock, read `eval_normal` and
-`test` rows and measure FPR, recall, image AUROC, pixel AUROC and PRO. Seeds are summarised
-per setting as mean and min-max; the FPR and recall CIs are the envelope of the per-seed
+`test` rows and measure FPR, recall, image AUROC, pixel AUROC and PRO, plus recall on point
+defects alone where `test` has any (ISP-AD; the protocol's comparison with Deng). Seeds are
+summarised per setting as mean and min-max; the FPR and recall CIs are the envelope of the per-seed
 Wilson intervals (lowest low, highest high), since seeds share one test set.
 
 Writes artifacts/results/{dataset}/{category}/memory_sweep_alpha{a:g}{.csv,.md,_seeds.csv}.
@@ -37,6 +38,8 @@ from argus.utils.config import REPO_ROOT
 SETTING_ORDER = ("m100", "m10", "m1", "aso")
 METRICS = ("fpr", "recall", "image_auroc", "pixel_auroc", "pro")  # mean, min, max
 COSTS = ("bank_mb", "ms_per_image", "setup_s")  # mean only
+POINT = "recall_point"  # ISP-AD point defects only; NaN where `test` has no points rows
+POINT_COUNTS = ("n_point", "flagged_point")  # summed over seeds, as Deng pools them
 TARGETS_CONFIG = REPO_ROOT / "configs" / "experiments" / "fpr_targets.yaml"
 
 
@@ -76,6 +79,15 @@ def evaluate(run_dir: Path, alpha: float, delta: float, data_dir: Path | None = 
     info = json.loads((run_dir / "run.json").read_text())
     op = operating_point(df.score, df.label, tau)
     test = df[df.role == "test"]
+    points = test[(test.label == 1) & (test.defect_type == "points")]
+    if len(points):  # the same tau and Wilson helper as recall, on the points subset
+        pt = operating_point(points.score, points.label, tau)
+        point = {POINT: pt.recall, f"{POINT}_ci_low": pt.recall_ci[0],
+                 f"{POINT}_ci_high": pt.recall_ci[1], "n_point": pt.n_defect,
+                 "flagged_point": pt.tp}  # fmt: skip
+    else:
+        point = dict.fromkeys((POINT, f"{POINT}_ci_low", f"{POINT}_ci_high", *POINT_COUNTS),
+                              math.nan)  # fmt: skip
     pixel_auroc = pro = math.nan
     if data_dir is not None:
         pixel_auroc, pro = pixel_metrics(_pixel_pairs(run_dir, test, data_dir, info["preprocess"]))
@@ -89,6 +101,9 @@ def evaluate(run_dir: Path, alpha: float, delta: float, data_dir: Path | None = 
         "recall": op.recall,
         "recall_ci_low": op.recall_ci[0],
         "recall_ci_high": op.recall_ci[1],
+        **point,
+        "n_normal": op.n_normal,
+        "n_defect": op.n_defect,
         "image_auroc": image_auroc(df.score, df.label),  # same rows as FPR/recall
         "pixel_auroc": pixel_auroc,
         "pro": pro,
@@ -105,11 +120,12 @@ def summarise(
         row = dict(zip(keys, group, strict=True)) | {"seeds": len(g)}
         for m in metrics:
             row |= {m: g[m].mean(), f"{m}_min": g[m].min(), f"{m}_max": g[m].max()}
-            if m in ("fpr", "recall"):
+            if m in ("fpr", "recall", POINT):
                 row |= {
                     f"{m}_ci_low": g[f"{m}_ci_low"].min(),
                     f"{m}_ci_high": g[f"{m}_ci_high"].max(),
                 }
+        row |= {k: g[k].sum(min_count=1) for k in POINT_COUNTS if POINT in metrics}
         row |= {k: g[k].mean() for k in costs}
         rows.append(row)
     return sort_settings(pd.DataFrame(rows), list(keys))
@@ -134,7 +150,9 @@ def _cell(row, m: str, ci: bool = False) -> str:
 
 
 def to_markdown(summary: pd.DataFrame, title: str) -> str:
-    cols = ["Setting", "FPR", "Recall", "Image AUROC", "Pixel AUROC", "PRO"]
+    points = bool(POINT in summary and summary[POINT].notna().any())  # ISP-AD only
+    cols = ["Setting", "FPR", "Recall"] + ["Point recall"] * points
+    cols += ["Image AUROC", "Pixel AUROC", "PRO"]
     cols += ["Bank MB", "ms/image", "Setup s"]
     lines = [f"## {title}", "", "| " + " | ".join(cols) + " |", "|" + "---|" * len(cols)]
     for _, r in summary.iterrows():
@@ -142,6 +160,7 @@ def to_markdown(summary: pd.DataFrame, title: str) -> str:
             f"{r.setting}",
             _cell(r, "fpr", ci=True),
             _cell(r, "recall", ci=True),
+            *([_cell(r, POINT, ci=True)] if points else []),
             _cell(r, "image_auroc"),
             _cell(r, "pixel_auroc"),
             _cell(r, "pro"),
@@ -195,7 +214,7 @@ def build_report(
     out = artifacts / "results" / dataset / category
     out.mkdir(parents=True, exist_ok=True)
     stem = f"memory_sweep_alpha{alpha:g}"
-    summary = summarise(per_seed)
+    summary = summarise(per_seed, metrics=(*METRICS, POINT))
     summary.to_csv(out / f"{stem}.csv", index=False)
     per_seed.to_csv(out / f"{stem}_seeds.csv", index=False)
     title = f"{dataset} / {category}, FPR target {alpha:g} (delta {delta:g})"

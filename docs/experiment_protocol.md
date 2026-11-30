@@ -156,6 +156,16 @@ All metrics are computed per run (setting × seed) at each target by `argus repo
 - The FPR and recall intervals shown are the **envelope** of the per-seed Wilson intervals (lowest lower bound, highest upper bound). Counts are not pooled across seeds, because every seed shares the same `test` images.
 - Every per-seed number is published too (`*_seeds.csv`), so no result exists only as an average.
 - A setting **meets** a target when its mean FPR is ≤ α. It **clearly breaks** the target when even the lowest per-seed Wilson lower bound is above α, so every seed's interval lies above the target. On MVTec AD the intervals are about 8–9 points wide (see "Precision limit"), so a difference between settings smaller than that is reported as not resolved, not as a finding.
+- **Pooled over ISP-AD modalities (A3.4).** "Pooled" means the three modalities taken as one inspection system, each modality keeping its own τ.
+  - **FPR, recall and point recall: pooled counts, per seed.** For each seed, false positives, flagged defects and flagged point defects are summed over the modalities, and so are the normals, defects and point defects (600, 265 and 120). The rate and its 95% Wilson interval come from those sums. Seeds are then aggregated as above: mean with min–max, and the Wilson envelope. Counts are pooled across modalities (different images), never across seeds.
+  - **Image AUROC, pixel AUROC and PRO: the mean of the three modalities' values, per seed** (macro), then aggregated over seeds. Scores from different banks are on different scales, so no AUROC is computed over a mixed pool.
+  - **Costs:** the mean over modalities. "Meets" and "clearly breaks" apply to pooled rows exactly as to any other row.
+- **Reading a memory effect (A3.4).** For each row (a modality or pooled, at one target), each setting is compared with `m100`, and `aso` is also compared with `m1` (automatic against fixed 1%).
+  - **Paired per-seed difference:** Δ_s = metric(setting, seed s) − metric(reference, seed s), for FPR, recall, point recall and image AUROC; reported as the mean Δ with its (min–max) over seeds. The banks of one seed share its split, so the differences are paired.
+  - **A metric moves** when the setting's per-seed min–max range and the reference's do **not overlap**, strictly; touching ranges overlap. With three seeds this implies all three Δ_s have the same sign.
+  - **AUROC is flat** when |mean Δ image AUROC| ≤ 0.01 (the 1-point band of A2.7).
+  - **Hidden cost:** AUROC is flat while FPR, recall or point recall moves. These rows are marked.
+  - Everything else is **not resolved**. A move of FPR that still meets the target is reported as a move that meets it, not as a break.
 
 ## Fair-test rules
 
@@ -221,7 +231,9 @@ A three-way decision (good, review, defect) with a band around τ, fitted on cal
 
 **Review-zone band rule: 2026-11-30, A4.1 (#43).** Written at `main` `364ea25f4ee0590aa4bdf2cd81e9ad6811d7516f`. No FPR, recall, AUROC or other metric of the study's score files had been read, and no `eval_normal` or `test` score had been looked at. A2.8 and A3.1 checked structure only: `argus report` was run on temporary copies of the run folders, which were deleted afterwards. Only file layout and ranges were checked (for example that every metric cell is finite and in [0, 1], and min ≤ mean ≤ max), and no metric value was printed or read. A2.7's paper-comparison baseline (rule 6) reported image and pixel AUROC on MVTec AD's test images from separate full-training-set banks. No score distribution near any τ was examined, and the rule above was not derived from it.
 
-Changes to this protocol after the first score file exists. None yet.
+Changes to this protocol after the first score file exists.
+
+**ISP-AD pooled rows and the memory-effect reading rule: 2026-12-01, A3.4 (#38).** Added "Pooled over ISP-AD modalities (A3.4)" and "Reading a memory effect (A3.4)" under "Aggregation over seeds". Both were written before any ISP-AD `m10`, `m1` or `aso` metric was computed; those score folders (A3.3) had been checked for structure only (schema, detector against file, nesting). What had already been seen: the ISP-AD `m100` results at α = 0.1 (A3.2, `docs/results.md`); A3.2's `argus report` also computed `m100` tables at α = 0.05 and 0.02 (2026-11-30, 23:07), which no one is known to have read: their contents were never printed, they were not in any handoff tar or on Drive, the files record no access after they were written, and none of Pratyush's pushed work quotes an ISP-AD result (his key-numbers draft lists ISP-AD as pending). Arvind delegated this answer to the record above; Pratyush is asked to confirm it in the A3.4 PR. The reading rule follows the non-overlap criterion that P3.1 (#114) applied to MVTec AD after seeing its tables; it is fixed here for ISP-AD before its memory-sweep tables exist.
 
 Before the first score file:
 

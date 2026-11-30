@@ -18,12 +18,14 @@ from pathlib import Path
 import pyarrow.parquet as pq
 
 from app import config
-from app.schemas import ModelInfo
+from app.schemas import ModelInfo, ReviewBand
+from argus.calibration.review_zone import load_review_config, load_review_zone
 from argus.calibration.tolerance import load_threshold
 from argus.evaluation.report import load_targets
 
 ALPHA = float(os.environ.get("ARGUS_ALPHA", "0.05"))
 DELTA = load_targets()[1]
+RATIO = load_review_config()[1]  # the review band the demo serves (A4.1's demo_ratio)
 DEVICE = os.environ.get("ARGUS_DEVICE", "auto")
 
 
@@ -69,6 +71,10 @@ def discover(artifacts: Path, alpha: float = ALPHA, delta: float = DELTA) -> dic
             continue  # no tau (or a stale one) for this target: not servable
         if run["config_hash"] != info["config_hash"]:
             continue  # scores came from a different bank: their tau does not apply
+        try:  # P4.4: the review band, when A4.1's file for this target exists and is current
+            band = ReviewBand(**load_review_zone(run_dir, alpha, RATIO, delta).as_band())
+        except (FileNotFoundError, ValueError):
+            band = None
         meta = ModelInfo(
             model_id=model_id,
             dataset=info["dataset"],
@@ -80,7 +86,7 @@ def discover(artifacts: Path, alpha: float = ALPHA, delta: float = DELTA) -> dic
             tau=th.tau,
             alpha=th.alpha,
             delta=th.delta,
-            review_band=None,  # P4.4, once A4.1's review zone exists
+            review_band=band,
         )
         models[model_id] = Model(meta, bank_dir, heatmap_range(run_dir, th.tau))
     return models

@@ -276,14 +276,26 @@ export default function InspectPage() {
           </div>
           {result && phase === "done" && (
             <div className="verdict-block" ref={verdictRef}>
-              <VerdictBadge verdict={verdict!} />
+              <VerdictBadge verdict={verdict!} band={band} />
               <dl className="stats">
                 <dt>Score</dt>
                 <dd>{result.score.toFixed(3)}</dd>
                 <dt>Calibrated τ</dt>
                 <dd>{result.tau.toFixed(3)}</dd>
                 <dt>Rule</dt>
-                <dd>defect if score &gt; τ</dd>
+                {band ? (
+                  <dd>good if score ≤ τ low, defect if &gt; τ high, review between</dd>
+                ) : (
+                  <dd>defect if score &gt; τ</dd>
+                )}
+                {band && (
+                  <>
+                    <dt>Review band</dt>
+                    <dd>
+                      {band.tau_low.toFixed(3)} – {band.tau_high.toFixed(3)}
+                    </dd>
+                  </>
+                )}
                 <dt>Latency</dt>
                 <dd>{result.latency_ms.toFixed(1)} ms</dd>
               </dl>
@@ -293,13 +305,30 @@ export default function InspectPage() {
                 score={result.score}
                 range={result.heatmap_range}
                 alpha={model?.alpha ?? null}
+                band={band}
                 onChange={setTau}
               />
-              <div className="legend" aria-label={`Heatmap scale from ${result.heatmap_range[0]} to ${result.heatmap_range[1]}`}>
-                <span>{result.heatmap_range[0].toFixed(2)}</span>
-                <span className="legend-bar" />
-                <span>{result.heatmap_range[1].toFixed(2)}</span>
-              </div>
+              {/* The colour range is fixed per model with tau in the middle (backend: heatmap_range). */}
+              <figure className="legend" aria-label={`Heatmap colour: patch score from ${result.heatmap_range[0].toFixed(2)} (clear) through τ ${result.tau.toFixed(2)} (orange) to ${result.heatmap_range[1].toFixed(2)} (pale yellow)`}>
+                <figcaption>Heatmap colour = patch score</figcaption>
+                <span className="legend-bar">
+                  <i className="legend-tau" />
+                </span>
+                <span className="legend-labels" aria-hidden="true">
+                  <span>
+                    {result.heatmap_range[0].toFixed(2)}
+                    <small>normal</small>
+                  </span>
+                  <span>
+                    τ {result.tau.toFixed(2)}
+                    <small>cut-off</small>
+                  </span>
+                  <span>
+                    {result.heatmap_range[1].toFixed(2)}
+                    <small>most anomalous</small>
+                  </span>
+                </span>
+              </figure>
               <label className="opacity">
                 <span>Heatmap</span>
                 <input
@@ -330,8 +359,6 @@ export default function InspectPage() {
       </section>
 
       {error && <p className="error" role="alert">{error}</p>}
-      {/* Remove once P3.2 serves trained banks through argus.load_detector(). */}
-      <p className="fine">Scores come from the PatchCore memory bank you picked. τ was fitted on its calibration images only.</p>
     </main>
   );
 }
