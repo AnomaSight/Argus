@@ -6,6 +6,7 @@ import ImageUpload from "../components/ImageUpload";
 import ParticleHeatmap from "../components/ParticleHeatmap";
 import ThresholdSlider from "../components/ThresholdSlider";
 import VerdictBadge from "../components/VerdictBadge";
+import Counter from "../components/Counter";
 
 const SETTING_NAMES: Record<string, string> = { m100: "100% memory", m10: "10% memory", m1: "1% memory", aso: "ASO" };
 const DATASETS: Record<string, string> = { mvtec_ad: "MVTec AD", isp_ad: "ISP-AD" };
@@ -45,6 +46,18 @@ const STATUS: Record<Phase, string> = {
   hold: "Comparing the score with the threshold",
   done: "Inspection complete",
 };
+// One plain sentence for the verdict, in C5's rule (strict above, inclusive below).
+function explain(score: number, tau: number, band: { tau_low: number; tau_high: number } | null) {
+  const f = (x: number) => x.toFixed(3);
+  if (!band) {
+    return score > tau
+      ? `The score ${f(score)} is above the cut-off ${f(tau)}.`
+      : `The score ${f(score)} is at or below the cut-off ${f(tau)}.`;
+  }
+  if (score <= band.tau_low) return `The score ${f(score)} is at or below the review band, which starts at ${f(band.tau_low)}.`;
+  if (score > band.tau_high) return `The score ${f(score)} is above the review band, which ends at ${f(band.tau_high)}.`;
+  return `The score ${f(score)} falls inside the review band: send this part to a person.`;
+}
 const pastClasses = (p: Phase) => ORDER.slice(2, ORDER.indexOf(p) + 1).map((x) => `past-${x}`);
 type Offset = { dx: number; dy: number; sx: number; sy: number };
 
@@ -59,6 +72,9 @@ export default function InspectPage() {
   const [error, setError] = useState("");
   const [heat, setHeat] = useState(1); // heatmap opacity over the input, once it has landed
   const [tau, setTau] = useState(0); // the slider's cut-off; reset to the calibrated tau per result
+  // Per tile, the mean colour of the real heatmap under it: patches come back carrying their distance.
+  const [tileHeat, setTileHeat] = useState<string[]>([]);
+  const [patches, setPatches] = useState(0); // the model's real patch grid (28 x 28 for 224 px)
   const inPanel = useRef<HTMLDivElement>(null);
   const core = useRef<HTMLDivElement>(null);
   const outPanel = useRef<HTMLDivElement>(null);
@@ -121,6 +137,27 @@ export default function InspectPage() {
 
   useEffect(() => {
     if (result) setTau(result.tau);
+  }, [result]);
+
+  useEffect(() => {
+    if (!result) return setTileHeat([]);
+    let live = true;
+    const img = new Image();
+    img.onload = () => {
+      if (!live) return;
+      const c = document.createElement("canvas");
+      c.width = N;
+      c.height = N;
+      const ctx = c.getContext("2d", { willReadFrequently: true })!;
+      ctx.drawImage(img, 0, 0, N, N); // the browser averages each tile's pixels; averaging dilutes alpha, so lift it
+      const d = ctx.getImageData(0, 0, N, N).data;
+      setTileHeat(TILES.map((_, i) => `rgba(${d[i * 4]}, ${d[i * 4 + 1]}, ${d[i * 4 + 2]}, ${Math.min(0.95, (d[i * 4 + 3] / 255) * 1.8).toFixed(3)})`));
+      setPatches(Math.round(img.width / 24) ** 2); // the view is 3x the input, one patch per 8 px
+    };
+    img.src = `data:image/png;base64,${result.heatmap_png_base64}`;
+    return () => {
+      live = false;
+    };
   }, [result]);
 
   // Bring the verdict into view once it lands.
@@ -214,11 +251,6 @@ export default function InspectPage() {
               </>
             )}
           </div>
-          {phase === "done" && (
-            <div className="again">
-              <ImageUpload onFile={setFile} onError={setError} />
-            </div>
-          )}
         </div>
 
         <span className="belt" aria-hidden="true" />
@@ -231,12 +263,26 @@ export default function InspectPage() {
               <span key={i} style={{ "--r": `${(i * 37) % 23 * 45}ms` } as CSSProperties} />
             ))}
           </div>
-          <dl className="readout">
-            <dt>Stored</dt>
-            <dd>{model ? model.coreset_size.toLocaleString() : "—"}</dd>
-            <dt>Compared</dt>
-            <dd><span className="count" /> / {N * N}</dd>
-          </dl>
+          <p className="core-figure">
+            <strong>{model ? model.coreset_size.toLocaleString() : "—"}</strong>
+            <span>good patches</span>
+          </p>
+          {result && patches > 0 && (
+            <p className="core-figure">
+              <strong>
+                <Counter to={patches} run={ORDER.indexOf(phase) >= ORDER.indexOf("feed")} ms={2100} />
+              </strong>
+              <span>of {patches} patches compared</span>
+            </p>
+          )}
+          {result && ORDER.indexOf(phase) >= ORDER.indexOf("emit") && (
+            <p className="core-figure farthest">
+              <strong>
+                <Counter from={result.heatmap_range[0]} to={result.score} digits={3} run ms={1500} mark={result.tau} />
+              </strong>
+              <span>farthest patch, the image score</span>
+            </p>
+          )}
         </div>
 
         <span className="belt" aria-hidden="true" />
@@ -255,6 +301,7 @@ export default function InspectPage() {
                         "--sx": `${offsets[i]?.sx ?? 0}px`,
                         "--sy": `${offsets[i]?.sy ?? 0}px`,
                         "--d": `${(r * N + c) * 16}ms`,
+                        "--tint": tileHeat[i] ?? "transparent",
                       } as CSSProperties)}
                     />
                   ))}
@@ -274,31 +321,50 @@ export default function InspectPage() {
               <p className="waiting">{phase === "reading" ? "Reading image" : "The verdict appears here"}</p>
             )}
           </div>
-          {result && phase === "done" && (
-            <div className="verdict-block" ref={verdictRef}>
-              <VerdictBadge verdict={verdict!} band={band} />
-              <dl className="stats">
-                <dt>Score</dt>
-                <dd>{result.score.toFixed(3)}</dd>
-                <dt>Calibrated τ</dt>
-                <dd>{result.tau.toFixed(3)}</dd>
-                <dt>Rule</dt>
-                {band ? (
-                  <dd>good if score ≤ τ low, defect if &gt; τ high, review between</dd>
-                ) : (
-                  <dd>defect if score &gt; τ</dd>
-                )}
+        </div>
+        <div className="progress" aria-hidden="true">
+          {running && <span key={file?.name + modelId} style={{ animationDuration: `${TOTAL}ms` }} />}
+        </div>
+        {animating && (
+          <div className="status" role="status">
+            <span className="status-text live">{STATUS[phase]}</span>
+            <button type="button" className="skip" onClick={skip}>
+              Skip
+            </button>
+          </div>
+        )}
+
+        {result && phase === "done" && (
+          <div className="result" ref={verdictRef}>
+            <div className="result-main">
+              <VerdictBadge verdict={verdict!} />
+              <p className="result-why">{explain(result.score, tau, band)}</p>
+              <dl className="figures">
+                <div>
+                  <dt>Score</dt>
+                  <dd>{result.score.toFixed(3)}</dd>
+                </div>
+                <div>
+                  <dt>Cut-off τ</dt>
+                  <dd>{tau.toFixed(3)}</dd>
+                </div>
                 {band && (
-                  <>
+                  <div>
                     <dt>Review band</dt>
-                    <dd>
-                      {band.tau_low.toFixed(3)} – {band.tau_high.toFixed(3)}
+                    <dd className="band-range">
+                      {band.tau_low.toFixed(3)}
+                      <span>–</span>
+                      {band.tau_high.toFixed(3)}
                     </dd>
-                  </>
+                  </div>
                 )}
-                <dt>Latency</dt>
-                <dd>{result.latency_ms.toFixed(1)} ms</dd>
               </dl>
+              <p className="result-meta">Scored in {Math.round(result.latency_ms)} ms on the server</p>
+              <div className="again">
+                <ImageUpload onFile={setFile} onError={setError} />
+              </div>
+            </div>
+            <div className="result-controls">
               <ThresholdSlider
                 tau={tau}
                 calibrated={result.tau}
@@ -309,8 +375,11 @@ export default function InspectPage() {
                 onChange={setTau}
               />
               {/* The colour range is fixed per model with tau in the middle (backend: heatmap_range). */}
-              <figure className="legend" aria-label={`Heatmap colour: patch score from ${result.heatmap_range[0].toFixed(2)} (clear) through τ ${result.tau.toFixed(2)} (orange) to ${result.heatmap_range[1].toFixed(2)} (pale yellow)`}>
-                <figcaption>Heatmap colour = patch score</figcaption>
+              <figure
+                className="legend"
+                aria-label={`Heatmap colour: patch score from ${result.heatmap_range[0].toFixed(2)} (clear) through τ ${result.tau.toFixed(2)} (orange) to ${result.heatmap_range[1].toFixed(2)} (pale yellow)`}
+              >
+                <figcaption>Heatmap colour is the patch score</figcaption>
                 <span className="legend-bar">
                   <i className="legend-tau" />
                 </span>
@@ -320,8 +389,8 @@ export default function InspectPage() {
                     <small>normal</small>
                   </span>
                   <span>
-                    τ {result.tau.toFixed(2)}
-                    <small>cut-off</small>
+                    {result.tau.toFixed(2)}
+                    <small>calibrated τ</small>
                   </span>
                   <span>
                     {result.heatmap_range[1].toFixed(2)}
@@ -330,7 +399,7 @@ export default function InspectPage() {
                 </span>
               </figure>
               <label className="opacity">
-                <span>Heatmap</span>
+                <span>Heatmap opacity</span>
                 <input
                   type="range"
                   min={0}
@@ -343,19 +412,8 @@ export default function InspectPage() {
                 <span>{Math.round(heat * 100)}%</span>
               </label>
             </div>
-          )}
-        </div>
-        <div className="progress" aria-hidden="true">
-          {running && <span key={file?.name + modelId} style={{ animationDuration: `${TOTAL}ms` }} />}
-        </div>
-        <div className="status" role="status">
-          <span className={animating ? "status-text live" : "status-text"}>{STATUS[phase]}</span>
-          {animating && (
-            <button type="button" className="skip" onClick={skip}>
-              Skip
-            </button>
-          )}
-        </div>
+          </div>
+        )}
       </section>
 
       {error && <p className="error" role="alert">{error}</p>}

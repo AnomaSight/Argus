@@ -26,7 +26,7 @@ export default function ThresholdSlider({ tau, calibrated, score, range, alpha, 
   return (
     <div className="threshold" style={{ "--t": at(tau) } as CSSProperties}>
       <div className="threshold-head">
-        <label htmlFor="tau">Threshold τ</label>
+        <label htmlFor="tau">Cut-off τ</label>
         <span className="threshold-value">{tau.toFixed(3)}</span>
         {moved && (
           <button type="button" className="pill threshold-reset" onClick={() => onChange(calibrated)}>
