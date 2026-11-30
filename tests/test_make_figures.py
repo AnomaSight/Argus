@@ -49,3 +49,20 @@ def test_all_figures_from_tables(fake_run, tmp_path):
 
 def test_no_tables_no_figures(tmp_path):
     assert make_figures.make_figures(tmp_path, tmp_path / "f") == []
+
+
+def test_review_and_pooled_figures(tmp_path):
+    rows = [
+        {"category": c, "setting": s, "ratio": r, "normal_review_rate": 0.05 * r,
+         "misses_caught": None if (c, s) == ("a", "m1") else 0.2 * r}
+        for c in ("a", "pooled") for s in ("m100", "m1") for r in (1, 1.5, 2, 3)
+    ]  # fmt: skip
+    review = tmp_path / "results/review_zone/isp_ad"
+    review.mkdir(parents=True)
+    pd.DataFrame(rows).to_csv(review / "review_zone_alpha0.1.csv", index=False)
+    metrics = [f"{m}{x}" for m in ("fpr", "recall", "image_auroc") for x in ("", "_min", "_max")]
+    pooled = pd.DataFrame({"setting": ["m100", "m1"], **{m: [0.9, 0.8] for m in metrics}})
+    (tmp_path / "results/isp_ad").mkdir()
+    pooled.to_csv(tmp_path / "results/isp_ad/memory_sweep_pooled_alpha0.1.csv", index=False)
+    names = sorted({p.stem for p in make_figures.make_figures(tmp_path, tmp_path / "f")})
+    assert names == ["memory_isp_ad_pooled_alpha0.1", "review_isp_ad_alpha0.1"]

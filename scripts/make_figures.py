@@ -10,7 +10,10 @@ Reads only what P2.2, P4.1 and A2.2 saved; it never computes a metric:
   FPR at the clean tau against severity, one panel per perturbation, one line per setting;
 - banks/{dataset}/{category}/aso/seed{n}/aso_curve.{csv,json} -> aso_{dataset}_{category}:
   ASO's d(k) curve per seed with the chosen k* marked.
-A figure whose table is missing is skipped. The review-zone figure follows A4.2's table.
+- results/{dataset}/memory_sweep_pooled_alpha{a}.csv (A3.4) -> memory_{dataset}_pooled_alpha{a};
+- results/review_zone/{dataset}/review_zone_alpha{a}.csv (A4.2) -> review_{dataset}_alpha{a}:
+  missed defects caught against good parts sent to review, one line per setting, r = 1 -> 3.
+A figure whose table is missing is skipped.
 Needs matplotlib (pip install -e '.[figures]').
 """
 
@@ -58,7 +61,8 @@ def _ordered(df: pd.DataFrame) -> pd.DataFrame:
 
 
 def memory_figure(csv: Path, out: Path) -> list[Path]:
-    dataset, category = csv.parts[-3], csv.parts[-2]
+    pooled = "pooled" in csv.name
+    dataset, category = (csv.parts[-2], "pooled") if pooled else (csv.parts[-3], csv.parts[-2])
     alpha = float(re.search(r"alpha([\d.]+)\.csv$", csv.name).group(1))
     df = _ordered(pd.read_csv(csv))
     x = range(len(df))
@@ -107,6 +111,30 @@ def stress_figure(csv: Path, out: Path) -> list[Path]:
     return _save(fig, out, f"stress_{dataset}_{category}_alpha{alpha:g}")
 
 
+def review_figure(csv: Path, out: Path) -> list[Path]:
+    """A4.2's trade-off: misses caught against good parts sent to review, r = 1 -> 3."""
+    dataset = csv.parts[-2]
+    alpha = float(re.search(r"alpha([\d.]+)\.csv$", csv.name).group(1))
+    df = pd.read_csv(csv)
+    cats = [c for c in dict.fromkeys(df.category) if c != "pooled"]
+    cats += ["pooled"] if "pooled" in set(df.category) else []
+    fig, axes = plt.subplots(1, len(cats), figsize=(3 * len(cats), 3), squeeze=False, sharey=True)
+    for ax, cat in zip(axes[0], cats, strict=True):
+        for s in ORDER:
+            g = df[(df.category == cat) & (df.setting == s)].sort_values("ratio")
+            if g.empty:
+                continue
+            ax.plot(100 * g.normal_review_rate, 100 * g.misses_caught, "o-", ms=3, lw=1,
+                    color=COLOURS[s], label=LABELS[s])  # fmt: skip
+        ax.set_title(cat)
+        ax.set_xlabel("good parts sent to review (%)")
+    axes[0][0].set_ylabel("missed defects caught by review (%)")
+    # No point where a setting had no misses to catch (misses_caught undefined): nothing to show.
+    axes[0][-1].legend(frameon=False, fontsize=8)
+    fig.suptitle(f"{dataset}: review band r = 1, 1.5, 2, 3 (left to right), target {alpha:g}")
+    return _save(fig, out, f"review_{dataset}_alpha{alpha:g}")
+
+
 def aso_figure(category_dir: Path, out: Path) -> list[Path]:
     dataset, category = category_dir.parts[-2], category_dir.parts[-1]
     seeds = sorted((category_dir / "aso").glob("seed*/aso_curve.csv"))
@@ -130,6 +158,12 @@ def make_figures(artifacts: Path, out: Path) -> list[Path]:
     for csv in sorted(results.glob("*/*/memory_sweep_alpha*.csv")):
         if re.search(r"alpha[\d.]+\.csv$", csv.name):
             made += memory_figure(csv, out)
+    for csv in sorted(results.glob("*/memory_sweep_pooled_alpha*.csv")):
+        if re.search(r"alpha[\d.]+\.csv$", csv.name):
+            made += memory_figure(csv, out)
+    for csv in sorted(results.glob("review_zone/*/review_zone_alpha*.csv")):
+        if re.search(r"alpha[\d.]+\.csv$", csv.name):
+            made += review_figure(csv, out)
     for csv in sorted(results.glob("stress/*/*/stress_alpha*.csv")):
         if re.search(r"alpha[\d.]+\.csv$", csv.name):
             made += stress_figure(csv, out)
