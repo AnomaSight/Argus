@@ -31,7 +31,13 @@ ORDER = ["m100", "m10", "m1", "aso"]
 LABELS = {"m100": "100%", "m10": "10%", "m1": "1%", "aso": "ASO"}
 COLOURS = {"m100": "#1f4e79", "m10": "#2e86c1", "m1": "#e67e22", "aso": "#27ae60"}
 plt.rcParams.update(
-    {"figure.dpi": 150, "font.size": 9, "axes.spines.top": False, "axes.spines.right": False}
+    {
+        "figure.dpi": 150,
+        "font.size": 9,
+        "axes.spines.top": False,
+        "axes.spines.right": False,
+        "svg.hashsalt": "argus",
+    }  # stable SVG ids: reruns give identical files
 )
 
 
