@@ -448,6 +448,263 @@ FPR and whether it meets the target or clearly breaks it (protocol, A3.4).
 
 Figures are P4.2's (Pratyush), drawn from the saved tables under `artifacts/results/isp_ad/`.
 
+## Review zone: errors caught against items reviewed (A4.2)
+
+**Question.** A band around τ sends borderline images to a person: `good` at or below `tau_low`, `defect` above `tau_high`, `review` in between. How many of the two-way rule's errors does it catch, against how many items it sends for review, and what FPR and miss rate remain? Deng mentions human review but does not study it.
+
+**How it is run.**
+- `argus review-zone --dataset <d> --category <c>` for all five categories writes 624 band files from `calib` rows only (MVTec AD: 24 runs × α {0.1, 0.05} × r {1, 1.5, 2, 3}; ISP-AD: 36 runs × α {0.1, 0.05, 0.02} × 4); then `argus review-study --dataset mvtec_ad` and `--dataset isp_ad`.
+- **The rule** (protocol, "Review zone (A4.1)"): `tau_low` = the Wilks threshold at r·α, `tau_high = 2τ − tau_low`; r = 1 is the two-way rule.
+- **Aggregation** (protocol, "A4.2's analysis", committed before any band outcome existed: `73d40a8`, 2026-12-01 02:02 IST): every run's band file is loaded before its evaluation rows are read; rates are the mean (min–max) over seeds with the Wilson envelope; misses and false alarms caught are over the seeds that had such an error; pooled rows sum counts over categories per seed; G1 compares remaining FPR with α, G2 the normals not auto-accepted with r·α.
+
+### Tables (α = 0.1 and 0.05)
+
+ISP-AD's per-modality tables, α = 0.02, and every per-seed row are in `artifacts/results/review_zone/{mvtec_ad,isp_ad}/review_zone_alpha*.{md,csv}`; the full effects tables are in `review_zone_effects_alpha*.{md,csv}`.
+
+#### mvtec_ad / hazelnut, FPR target 0.1
+
+| Setting | r | Normals reviewed | Defects reviewed | Misses caught (seeds) | False alarms caught (seeds) | Remaining FPR | Remaining miss rate | G1 | G2 |
+|---|---|---|---|---|---|---|---|---|---|
+| m100 | 1 | 0.000<br>CI 0.000–0.028 | 0.000<br>CI 0.000–0.052 | 0.000, 1 seed | 0.000, 3 seeds | 0.038 (0.008–0.053)<br>CI 0.001–0.106 | 0.005 (0.000–0.014)<br>CI 0.000–0.077 | meets | meets |
+| m100 | 1.5 | 0.036 (0.031–0.038)<br>CI 0.012–0.086 | 0.010 (0.000–0.029)<br>CI 0.000–0.098 | 1.000, 1 seed | 0.571 (0.286–1.000), 3 seeds | 0.023 (0.000–0.038)<br>CI 0.000–0.086 | 0.000<br>CI 0.000–0.052 | meets | meets |
+| m100 | 2 | 0.094 (0.069–0.137)<br>CI 0.037–0.207 | 0.033 (0.000–0.086)<br>CI 0.000–0.175 | 1.000, 1 seed | 0.714 (0.571–1.000), 3 seeds | 0.015 (0.000–0.023)<br>CI 0.000–0.065 | 0.000<br>CI 0.000–0.052 | meets | meets |
+| m100 | 3 | 0.165 (0.122–0.237)<br>CI 0.077–0.316 | 0.081 (0.014–0.200)<br>CI 0.003–0.308 | 1.000, 1 seed | 0.857 (0.571–1.000), 3 seeds | 0.008 (0.000–0.023)<br>CI 0.000–0.065 | 0.000<br>CI 0.000–0.052 | meets | meets |
+| m10 | 1 | 0.000<br>CI 0.000–0.028 | 0.000<br>CI 0.000–0.052 | 0.000, 1 seed | 0.000, 3 seeds | 0.028 (0.008–0.046)<br>CI 0.001–0.096 | 0.010 (0.000–0.029)<br>CI 0.000–0.098 | meets | meets |
+| m10 | 1.5 | 0.051 (0.038–0.061)<br>CI 0.016–0.116 | 0.029 (0.000–0.057)<br>CI 0.000–0.138 | 1.000, 1 seed | 0.611 (0.333–1.000), 3 seeds | 0.015 (0.000–0.031)<br>CI 0.000–0.076 | 0.000<br>CI 0.000–0.052 | meets | meets |
+| m10 | 2 | 0.089 (0.084–0.092)<br>CI 0.048–0.153 | 0.048 (0.014–0.100)<br>CI 0.003–0.192 | 1.000, 1 seed | 0.750 (0.500–1.000), 3 seeds | 0.010 (0.000–0.023)<br>CI 0.000–0.065 | 0.000<br>CI 0.000–0.052 | meets | meets |
+| m10 | 3 | 0.186 (0.145–0.237)<br>CI 0.095–0.316 | 0.105 (0.043–0.214)<br>CI 0.015–0.324 | 1.000, 1 seed | 0.944 (0.833–1.000), 3 seeds | 0.003 (0.000–0.008)<br>CI 0.000–0.042 | 0.000<br>CI 0.000–0.052 | meets | meets |
+| m1 | 1 | 0.000<br>CI 0.000–0.028 | 0.000<br>CI 0.000–0.052 | n/a (0 seeds) | 0.000, 3 seeds | 0.028 (0.015–0.038)<br>CI 0.004–0.086 | 0.000<br>CI 0.000–0.052 | meets | meets |
+| m1 | 1.5 | 0.056 (0.046–0.061)<br>CI 0.021–0.116 | 0.014<br>CI 0.003–0.077 | n/a (0 seeds) | 0.467 (0.400–0.500), 3 seeds | 0.015 (0.008–0.023)<br>CI 0.001–0.065 | 0.000<br>CI 0.000–0.052 | meets | meets |
+| m1 | 2 | 0.115 (0.092–0.130)<br>CI 0.053–0.198 | 0.043 (0.029–0.071)<br>CI 0.008–0.157 | n/a (0 seeds) | 0.783 (0.600–1.000), 3 seeds | 0.008 (0.000–0.015)<br>CI 0.000–0.054 | 0.000<br>CI 0.000–0.052 | meets | meets |
+| m1 | 3 | 0.183 (0.145–0.237)<br>CI 0.095–0.316 | 0.071 (0.029–0.100)<br>CI 0.008–0.192 | n/a (0 seeds) | 0.933 (0.800–1.000), 3 seeds | 0.003 (0.000–0.008)<br>CI 0.000–0.042 | 0.000<br>CI 0.000–0.052 | meets | meets |
+| aso | 1 | 0.000<br>CI 0.000–0.028 | 0.000<br>CI 0.000–0.052 | 0.000, 2 seeds | 0.000, 2 seeds | 0.025 (0.000–0.053)<br>CI 0.000–0.106 | 0.010 (0.000–0.014)<br>CI 0.000–0.077 | meets | meets |
+| aso | 1.5 | 0.094 (0.084–0.099)<br>CI 0.048–0.162 | 0.029 (0.014–0.057)<br>CI 0.003–0.138 | 1.000, 2 seeds | 0.667 (0.333–1.000), 2 seeds | 0.005 (0.000–0.015)<br>CI 0.000–0.054 | 0.000<br>CI 0.000–0.052 | meets | meets |
+| aso | 2 | 0.122 (0.107–0.130)<br>CI 0.065–0.198 | 0.062 (0.014–0.100)<br>CI 0.003–0.192 | 1.000, 2 seeds | 0.833 (0.667–1.000), 2 seeds | 0.003 (0.000–0.008)<br>CI 0.000–0.042 | 0.000<br>CI 0.000–0.052 | meets | meets |
+| aso | 3 | 0.183 (0.160–0.198)<br>CI 0.107–0.275 | 0.081 (0.043–0.100)<br>CI 0.015–0.192 | 1.000, 2 seeds | 1.000, 2 seeds | 0.000<br>CI 0.000–0.028 | 0.000<br>CI 0.000–0.052 | meets | meets |
+
+Defect share of the evaluation rows: 0.348. Mean over seeds, (min–max); CI is the
+95% Wilson envelope. Error rates (misses and false alarms caught) are over the seeds that
+had such an error at τ. G1: remaining FPR against α; G2: normals not auto-accepted
+against r·α. r = 1 is the two-way rule; r = 2 is the demo's band (`demo_ratio`, fixed in
+A4.1, not chosen from these results).
+
+#### mvtec_ad / screw, FPR target 0.1
+
+| Setting | r | Normals reviewed | Defects reviewed | Misses caught (seeds) | False alarms caught (seeds) | Remaining FPR | Remaining miss rate | G1 | G2 |
+|---|---|---|---|---|---|---|---|---|---|
+| m100 | 1 | 0.000<br>CI 0.000–0.037 | 0.000<br>CI 0.000–0.031 | 0.000, 3 seeds | 0.000, 3 seeds | 0.050<br>CI 0.021–0.111 | 0.162 (0.109–0.235)<br>CI 0.065–0.319 | meets | meets |
+| m100 | 1.5 | 0.020 (0.010–0.030)<br>CI 0.002–0.084 | 0.157 (0.109–0.202)<br>CI 0.065–0.283 | 0.365 (0.353–0.385), 3 seeds | 0.200 (0.000–0.400), 3 seeds | 0.040 (0.030–0.050)<br>CI 0.010–0.111 | 0.104 (0.067–0.151)<br>CI 0.034–0.226 | meets | meets |
+| m100 | 2 | 0.056 (0.040–0.069)<br>CI 0.016–0.136 | 0.269 (0.210–0.387)<br>CI 0.147–0.476 | 0.632 (0.529–0.750), 3 seeds | 0.200 (0.000–0.400), 3 seeds | 0.040 (0.030–0.050)<br>CI 0.010–0.111 | 0.056 (0.042–0.067)<br>CI 0.018–0.127 | meets | meets |
+| m100 | 3 | 0.201 (0.158–0.267)<br>CI 0.100–0.361 | 0.426 (0.370–0.487)<br>CI 0.288–0.576 | 0.919 (0.893–0.941), 3 seeds | 0.467 (0.200–0.800), 3 seeds | 0.026 (0.010–0.040)<br>CI 0.002–0.097 | 0.014 (0.008–0.025)<br>CI 0.001–0.072 | meets | meets |
+| m10 | 1 | 0.000<br>CI 0.000–0.037 | 0.000<br>CI 0.000–0.031 | 0.000, 3 seeds | 0.000, 3 seeds | 0.043 (0.030–0.059)<br>CI 0.010–0.124 | 0.258 (0.252–0.269)<br>CI 0.183–0.355 | meets | meets |
+| m10 | 1.5 | 0.063 (0.059–0.069)<br>CI 0.028–0.136 | 0.319 (0.294–0.353)<br>CI 0.220–0.442 | 0.673 (0.633–0.719), 3 seeds | 0.222 (0.000–0.333), 3 seeds | 0.033 (0.020–0.040)<br>CI 0.005–0.097 | 0.084 (0.076–0.092)<br>CI 0.040–0.158 | meets | meets |
+| m10 | 2 | 0.096 (0.079–0.119)<br>CI 0.041–0.196 | 0.415 (0.395–0.437)<br>CI 0.312–0.527 | 0.803 (0.767–0.844), 3 seeds | 0.278 (0.000–0.500), 3 seeds | 0.030 (0.020–0.040)<br>CI 0.005–0.097 | 0.050 (0.042–0.059)<br>CI 0.018–0.116 | meets | meets |
+| m10 | 3 | 0.208 (0.198–0.228)<br>CI 0.132–0.319 | 0.535 (0.496–0.571)<br>CI 0.408–0.657 | 0.913 (0.900–0.933), 3 seeds | 0.472 (0.250–0.667), 3 seeds | 0.023 (0.010–0.030)<br>CI 0.002–0.084 | 0.022 (0.017–0.025)<br>CI 0.005–0.072 | meets | meets |
+| m1 | 1 | 0.000<br>CI 0.000–0.037 | 0.000<br>CI 0.000–0.031 | 0.000, 3 seeds | 0.000, 3 seeds | 0.040 (0.030–0.050)<br>CI 0.010–0.111 | 0.403 (0.311–0.496)<br>CI 0.235–0.584 | meets | meets |
+| m1 | 1.5 | 0.056 (0.050–0.069)<br>CI 0.021–0.136 | 0.221 (0.109–0.303)<br>CI 0.065–0.390 | 0.293 (0.189–0.356), 3 seeds | 0.456 (0.200–0.667), 3 seeds | 0.023 (0.010–0.040)<br>CI 0.002–0.097 | 0.280 (0.252–0.319)<br>CI 0.183–0.408 | meets | meets |
+| m1 | 2 | 0.145 (0.129–0.158)<br>CI 0.077–0.242 | 0.459 (0.361–0.546)<br>CI 0.281–0.633 | 0.610 (0.542–0.667), 3 seeds | 0.633 (0.400–1.000), 3 seeds | 0.017 (0.000–0.030)<br>CI 0.000–0.084 | 0.160 (0.118–0.227)<br>CI 0.071–0.310 | meets | meets |
+| m1 | 3 | 0.244 (0.208–0.297)<br>CI 0.140–0.392 | 0.527 (0.412–0.588)<br>CI 0.327–0.673 | 0.719 (0.678–0.750), 3 seeds | 0.717 (0.400–1.000), 3 seeds | 0.013 (0.000–0.030)<br>CI 0.000–0.084 | 0.115 (0.084–0.160)<br>CI 0.046–0.236 | meets | meets |
+| aso | 1 | 0.000<br>CI 0.000–0.037 | 0.000<br>CI 0.000–0.031 | 0.000, 3 seeds | 0.000, 3 seeds | 0.046 (0.020–0.059)<br>CI 0.005–0.124 | 0.300 (0.244–0.345)<br>CI 0.175–0.434 | meets | meets |
+| aso | 1.5 | 0.096 (0.069–0.149)<br>CI 0.034–0.231 | 0.216 (0.202–0.227)<br>CI 0.139–0.310 | 0.304 (0.244–0.345), 3 seeds | 0.500, 3 seeds | 0.023 (0.010–0.030)<br>CI 0.002–0.084 | 0.210 (0.160–0.261)<br>CI 0.105–0.346 | meets | meets |
+| aso | 2 | 0.129 (0.089–0.198)<br>CI 0.048–0.286 | 0.347 (0.328–0.361)<br>CI 0.250–0.451 | 0.553 (0.432–0.690), 3 seeds | 0.667 (0.500–1.000), 3 seeds | 0.020 (0.000–0.030)<br>CI 0.000–0.084 | 0.137 (0.076–0.176)<br>CI 0.040–0.255 | meets | meets |
+| aso | 3 | 0.238 (0.168–0.317)<br>CI 0.108–0.413 | 0.465 (0.429–0.487)<br>CI 0.343–0.576 | 0.760 (0.676–0.897), 3 seeds | 0.722 (0.500–1.000), 3 seeds | 0.017 (0.000–0.030)<br>CI 0.000–0.084 | 0.076 (0.025–0.101)<br>CI 0.009–0.168 | meets | meets |
+
+Defect share of the evaluation rows: 0.541. Mean over seeds, (min–max); CI is the
+95% Wilson envelope. Error rates (misses and false alarms caught) are over the seeds that
+had such an error at τ. G1: remaining FPR against α; G2: normals not auto-accepted
+against r·α. r = 1 is the two-way rule; r = 2 is the demo's band (`demo_ratio`, fixed in
+A4.1, not chosen from these results).
+
+#### isp_ad / pooled, FPR target 0.1
+
+| Setting | r | Normals reviewed | Defects reviewed | Misses caught (seeds) | False alarms caught (seeds) | Point misses caught (seeds) | Remaining FPR | Remaining miss rate | G1 | G2 |
+|---|---|---|---|---|---|---|---|---|---|---|
+| m100 | 1 | 0.000<br>CI 0.000–0.006 | 0.000<br>CI 0.000–0.014 | 0.000, 3 seeds | 0.000, 3 seeds | 0.000, 3 seeds | 0.059 (0.057–0.063)<br>CI 0.041–0.086 | 0.343 (0.268–0.396)<br>CI 0.218–0.456 | meets | meets |
+| m100 | 1.5 | 0.072 (0.063–0.077)<br>CI 0.046–0.101 | 0.197 (0.155–0.234)<br>CI 0.116–0.289 | 0.308 (0.238–0.366), 3 seeds | 0.463 (0.412–0.529), 3 seeds | 0.305 (0.200–0.383), 3 seeds | 0.032 (0.027–0.035)<br>CI 0.016–0.053 | 0.240 (0.170–0.302)<br>CI 0.129–0.360 | meets | meets |
+| m100 | 2 | 0.131 (0.103–0.150)<br>CI 0.081–0.181 | 0.307 (0.294–0.321)<br>CI 0.243–0.379 | 0.511 (0.474–0.563), 3 seeds | 0.566 (0.500–0.618), 3 seeds | 0.497 (0.455–0.574), 3 seeds | 0.026 (0.022–0.028)<br>CI 0.013–0.045 | 0.170 (0.117–0.200)<br>CI 0.084–0.252 | meets | meets |
+| m100 | 3 | 0.236 (0.198–0.265)<br>CI 0.168–0.302 | 0.467 (0.445–0.487)<br>CI 0.387–0.547 | 0.728 (0.718–0.733), 3 seeds | 0.735 (0.676–0.765), 3 seeds | 0.721 (0.692–0.745), 3 seeds | 0.016 (0.013–0.018)<br>CI 0.007–0.033 | 0.093 (0.075–0.106)<br>CI 0.049–0.148 | meets | meets |
+| m10 | 1 | 0.000<br>CI 0.000–0.006 | 0.000<br>CI 0.000–0.014 | 0.000, 3 seeds | 0.000, 3 seeds | 0.000, 3 seeds | 0.057 (0.052–0.060)<br>CI 0.037–0.082 | 0.302 (0.219–0.374)<br>CI 0.173–0.433 | meets | meets |
+| m10 | 1.5 | 0.061 (0.047–0.070)<br>CI 0.032–0.093 | 0.209 (0.136–0.298)<br>CI 0.100–0.356 | 0.384 (0.273–0.518), 3 seeds | 0.377 (0.258–0.457), 3 seeds | 0.364 (0.242–0.464), 3 seeds | 0.035 (0.032–0.038)<br>CI 0.020–0.057 | 0.187 (0.140–0.272)<br>CI 0.103–0.328 | meets | meets |
+| m10 | 2 | 0.122 (0.115–0.127)<br>CI 0.092–0.156 | 0.333 (0.302–0.374)<br>CI 0.250–0.433 | 0.587 (0.552–0.606), 3 seeds | 0.546 (0.484–0.600), 3 seeds | 0.586 (0.571–0.597), 3 seeds | 0.026 (0.023–0.027)<br>CI 0.014–0.043 | 0.123 (0.098–0.147)<br>CI 0.068–0.195 | meets | meets |
+| m10 | 3 | 0.232 (0.210–0.245)<br>CI 0.179–0.281 | 0.443 (0.411–0.464)<br>CI 0.354–0.524 | 0.756 (0.690–0.818), 3 seeds | 0.734 (0.710–0.750), 3 seeds | 0.741 (0.714–0.790), 3 seeds | 0.015<br>CI 0.008–0.028 | 0.070 (0.068–0.075)<br>CI 0.043–0.114 | meets | meets |
+| m1 | 1 | 0.000<br>CI 0.000–0.006 | 0.000<br>CI 0.000–0.014 | 0.000, 3 seeds | 0.000, 3 seeds | 0.000, 3 seeds | 0.067 (0.047–0.088)<br>CI 0.032–0.114 | 0.255 (0.125–0.366)<br>CI 0.090–0.426 | meets | meets |
+| m1 | 1.5 | 0.064 (0.060–0.067)<br>CI 0.044–0.090 | 0.185 (0.079–0.287)<br>CI 0.052–0.344 | 0.389 (0.273–0.526), 3 seeds | 0.481 (0.340–0.679), 3 seeds | 0.303 (0.174–0.446), 3 seeds | 0.037 (0.015–0.058)<br>CI 0.008–0.080 | 0.146 (0.091–0.174)<br>CI 0.062–0.224 | meets | meets |
+| m1 | 2 | 0.121 (0.107–0.142)<br>CI 0.084–0.172 | 0.279 (0.166–0.389)<br>CI 0.126–0.449 | 0.534 (0.364–0.732), 3 seeds | 0.663 (0.600–0.786), 3 seeds | 0.452 (0.261–0.692), 3 seeds | 0.024 (0.010–0.035)<br>CI 0.005–0.053 | 0.104 (0.079–0.136)<br>CI 0.052–0.182 | meets | meets |
+| m1 | 3 | 0.219 (0.203–0.243)<br>CI 0.173–0.279 | 0.372 (0.257–0.472)<br>CI 0.208–0.532 | 0.692 (0.545–0.845), 3 seeds | 0.802 (0.774–0.857), 3 seeds | 0.617 (0.435–0.800), 3 seeds | 0.014 (0.007–0.020)<br>CI 0.003–0.035 | 0.067 (0.057–0.087)<br>CI 0.035–0.127 | meets | meets |
+| aso | 1 | 0.000<br>CI 0.000–0.006 | 0.000<br>CI 0.000–0.014 | 0.000, 3 seeds | 0.000, 3 seeds | 0.000, 3 seeds | 0.059 (0.045–0.070)<br>CI 0.031–0.093 | 0.273 (0.196–0.351)<br>CI 0.153–0.410 | meets | meets |
+| aso | 1.5 | 0.081 (0.067–0.093)<br>CI 0.049–0.119 | 0.245 (0.211–0.268)<br>CI 0.166–0.324 | 0.454 (0.389–0.500), 3 seeds | 0.537 (0.432–0.704), 3 seeds | 0.406 (0.333–0.472), 3 seeds | 0.028 (0.013–0.037)<br>CI 0.007–0.055 | 0.150 (0.098–0.185)<br>CI 0.068–0.236 | meets | meets |
+| aso | 2 | 0.131 (0.103–0.162)<br>CI 0.081–0.193 | 0.331 (0.298–0.385)<br>CI 0.246–0.445 | 0.629 (0.569–0.720), 3 seeds | 0.661 (0.514–0.778), 3 seeds | 0.565 (0.500–0.667), 3 seeds | 0.021 (0.010–0.030)<br>CI 0.005–0.047 | 0.098 (0.079–0.117)<br>CI 0.052–0.161 | meets | meets |
+| aso | 3 | 0.231 (0.220–0.248)<br>CI 0.189–0.284 | 0.416 (0.370–0.472)<br>CI 0.314–0.532 | 0.753 (0.708–0.839), 3 seeds | 0.822 (0.757–0.857), 3 seeds | 0.706 (0.639–0.794), 3 seeds | 0.011 (0.007–0.015)<br>CI 0.003–0.028 | 0.064 (0.057–0.079)<br>CI 0.035–0.118 | meets | meets |
+
+Defect share of the evaluation rows: 0.306. Mean over seeds, (min–max); CI is the
+95% Wilson envelope. Error rates (misses and false alarms caught) are over the seeds that
+had such an error at τ. G1: remaining FPR against α; G2: normals not auto-accepted
+against r·α. r = 1 is the two-way rule; r = 2 is the demo's band (`demo_ratio`, fixed in
+A4.1, not chosen from these results).
+
+#### mvtec_ad / hazelnut, FPR target 0.05
+
+| Setting | r | Normals reviewed | Defects reviewed | Misses caught (seeds) | False alarms caught (seeds) | Remaining FPR | Remaining miss rate | G1 | G2 |
+|---|---|---|---|---|---|---|---|---|---|
+| m100 | 1 | 0.000<br>CI 0.000–0.028 | 0.000<br>CI 0.000–0.052 | 0.000, 3 seeds | 0.000, 2 seeds | 0.008 (0.000–0.015)<br>CI 0.000–0.054 | 0.029 (0.014–0.043)<br>CI 0.003–0.119 | meets | meets |
+| m100 | 1.5 | 0.013 (0.000–0.038)<br>CI 0.000–0.086 | 0.024 (0.000–0.057)<br>CI 0.000–0.138 | 0.444 (0.000–1.000), 3 seeds | 0.500 (0.000–1.000), 2 seeds | 0.003 (0.000–0.008)<br>CI 0.000–0.042 | 0.014 (0.000–0.029)<br>CI 0.000–0.098 | meets | meets |
+| m100 | 2 | 0.038 (0.008–0.053)<br>CI 0.001–0.106 | 0.114 (0.014–0.214)<br>CI 0.003–0.324 | 0.667 (0.000–1.000), 3 seeds | 1.000, 2 seeds | 0.000<br>CI 0.000–0.028 | 0.005 (0.000–0.014)<br>CI 0.000–0.077 | meets | meets |
+| m100 | 3 | 0.059 (0.031–0.076)<br>CI 0.012–0.135 | 0.143 (0.029–0.286)<br>CI 0.008–0.401 | 1.000, 3 seeds | 1.000, 2 seeds | 0.000<br>CI 0.000–0.028 | 0.000<br>CI 0.000–0.052 | meets | meets |
+| m10 | 1 | 0.000<br>CI 0.000–0.028 | 0.000<br>CI 0.000–0.052 | 0.000, 2 seeds | 0.000, 2 seeds | 0.010 (0.000–0.023)<br>CI 0.000–0.065 | 0.019 (0.000–0.029)<br>CI 0.000–0.098 | meets | meets |
+| m10 | 1.5 | 0.008 (0.000–0.015)<br>CI 0.000–0.054 | 0.014<br>CI 0.003–0.077 | 0.250 (0.000–0.500), 2 seeds | 0.500 (0.000–1.000), 2 seeds | 0.008 (0.000–0.023)<br>CI 0.000–0.065 | 0.014 (0.000–0.029)<br>CI 0.000–0.098 | meets | meets |
+| m10 | 2 | 0.025 (0.008–0.038)<br>CI 0.001–0.086 | 0.067 (0.029–0.114)<br>CI 0.008–0.210 | 0.500 (0.000–1.000), 2 seeds | 0.833 (0.667–1.000), 2 seeds | 0.003 (0.000–0.008)<br>CI 0.000–0.042 | 0.010 (0.000–0.029)<br>CI 0.000–0.098 | meets | meets |
+| m10 | 3 | 0.064 (0.038–0.076)<br>CI 0.016–0.135 | 0.133 (0.057–0.186)<br>CI 0.022–0.292 | 1.000, 2 seeds | 0.833 (0.667–1.000), 2 seeds | 0.003 (0.000–0.008)<br>CI 0.000–0.042 | 0.000<br>CI 0.000–0.052 | meets | meets |
+| m1 | 1 | 0.000<br>CI 0.000–0.028 | 0.000<br>CI 0.000–0.052 | 0.000, 3 seeds | 0.000, 2 seeds | 0.008 (0.000–0.015)<br>CI 0.000–0.054 | 0.057 (0.014–0.100)<br>CI 0.003–0.192 | meets | meets |
+| m1 | 1.5 | 0.023 (0.015–0.031)<br>CI 0.004–0.076 | 0.143 (0.043–0.300)<br>CI 0.015–0.415 | 0.952 (0.857–1.000), 3 seeds | 0.750 (0.500–1.000), 2 seeds | 0.003 (0.000–0.008)<br>CI 0.000–0.042 | 0.005 (0.000–0.014)<br>CI 0.000–0.077 | meets | meets |
+| m1 | 2 | 0.025 (0.015–0.031)<br>CI 0.004–0.076 | 0.167 (0.057–0.343)<br>CI 0.022–0.460 | 1.000, 3 seeds | 0.750 (0.500–1.000), 2 seeds | 0.003 (0.000–0.008)<br>CI 0.000–0.042 | 0.000<br>CI 0.000–0.052 | meets | meets |
+| m1 | 3 | 0.071 (0.069–0.076)<br>CI 0.037–0.135 | 0.243 (0.114–0.471)<br>CI 0.059–0.587 | 1.000, 3 seeds | 1.000, 2 seeds | 0.000<br>CI 0.000–0.028 | 0.000<br>CI 0.000–0.052 | meets | meets |
+| aso | 1 | 0.000<br>CI 0.000–0.028 | 0.000<br>CI 0.000–0.052 | 0.000, 2 seeds | 0.000, 1 seed | 0.005 (0.000–0.015)<br>CI 0.000–0.054 | 0.024 (0.000–0.057)<br>CI 0.000–0.138 | meets | meets |
+| aso | 1.5 | 0.003 (0.000–0.008)<br>CI 0.000–0.042 | 0.033 (0.000–0.071)<br>CI 0.000–0.157 | 0.250 (0.000–0.500), 2 seeds | 0.000, 1 seed | 0.005 (0.000–0.015)<br>CI 0.000–0.054 | 0.014 (0.000–0.029)<br>CI 0.000–0.098 | meets | meets |
+| aso | 2 | 0.020 (0.000–0.053)<br>CI 0.000–0.106 | 0.067 (0.014–0.100)<br>CI 0.003–0.192 | 0.375 (0.000–0.750), 2 seeds | 0.000, 1 seed | 0.005 (0.000–0.015)<br>CI 0.000–0.054 | 0.010 (0.000–0.014)<br>CI 0.000–0.077 | meets | meets |
+| aso | 3 | 0.099<br>CI 0.059–0.162 | 0.171 (0.100–0.243)<br>CI 0.049–0.355 | 1.000, 2 seeds | 1.000, 1 seed | 0.000<br>CI 0.000–0.028 | 0.000<br>CI 0.000–0.052 | meets | meets |
+
+Defect share of the evaluation rows: 0.348. Mean over seeds, (min–max); CI is the
+95% Wilson envelope. Error rates (misses and false alarms caught) are over the seeds that
+had such an error at τ. G1: remaining FPR against α; G2: normals not auto-accepted
+against r·α. r = 1 is the two-way rule; r = 2 is the demo's band (`demo_ratio`, fixed in
+A4.1, not chosen from these results).
+
+#### mvtec_ad / screw, FPR target 0.05
+
+| Setting | r | Normals reviewed | Defects reviewed | Misses caught (seeds) | False alarms caught (seeds) | Remaining FPR | Remaining miss rate | G1 | G2 |
+|---|---|---|---|---|---|---|---|---|---|
+| m100 | 1 | 0.000<br>CI 0.000–0.037 | 0.000<br>CI 0.000–0.031 | 0.000, 3 seeds | 0.000, 2 seeds | 0.030 (0.000–0.050)<br>CI 0.000–0.111 | 0.361 (0.261–0.546)<br>CI 0.190–0.633 | meets | meets |
+| m100 | 1.5 | 0.020 (0.010–0.040)<br>CI 0.002–0.097 | 0.258 (0.025–0.580)<br>CI 0.009–0.665 | 0.337 (0.061–0.692), 3 seeds | 0.100 (0.000–0.200), 2 seeds | 0.026 (0.000–0.040)<br>CI 0.000–0.097 | 0.207 (0.168–0.261)<br>CI 0.112–0.346 | meets | meets |
+| m100 | 2 | 0.023 (0.010–0.050)<br>CI 0.002–0.111 | 0.347 (0.109–0.622)<br>CI 0.065–0.704 | 0.490 (0.152–0.738), 3 seeds | 0.100 (0.000–0.200), 2 seeds | 0.026 (0.000–0.040)<br>CI 0.000–0.097 | 0.162 (0.109–0.235)<br>CI 0.065–0.319 | meets | meets |
+| m100 | 3 | 0.036 (0.030–0.050)<br>CI 0.010–0.111 | 0.482 (0.277–0.739)<br>CI 0.205–0.810 | 0.676 (0.455–0.831), 3 seeds | 0.225 (0.200–0.250), 2 seeds | 0.023 (0.000–0.040)<br>CI 0.000–0.097 | 0.104 (0.067–0.151)<br>CI 0.034–0.226 | meets | meets |
+| m10 | 1 | 0.000<br>CI 0.000–0.037 | 0.000<br>CI 0.000–0.031 | 0.000, 3 seeds | 0.000, 3 seeds | 0.036 (0.020–0.050)<br>CI 0.005–0.111 | 0.389 (0.319–0.529)<br>CI 0.242–0.617 | meets | meets |
+| m10 | 1.5 | 0.013 (0.000–0.030)<br>CI 0.000–0.084 | 0.176 (0.050–0.395)<br>CI 0.023–0.485 | 0.234 (0.105–0.492), 3 seeds | 0.400 (0.000–1.000), 3 seeds | 0.026 (0.000–0.040)<br>CI 0.000–0.097 | 0.280 (0.269–0.286)<br>CI 0.197–0.373 | meets | meets |
+| m10 | 2 | 0.017 (0.000–0.030)<br>CI 0.000–0.084 | 0.241 (0.118–0.420)<br>CI 0.071–0.510 | 0.297 (0.158–0.524), 3 seeds | 0.400 (0.000–1.000), 3 seeds | 0.026 (0.000–0.040)<br>CI 0.000–0.097 | 0.258 (0.252–0.269)<br>CI 0.183–0.355 | meets | meets |
+| m10 | 3 | 0.083 (0.069–0.089)<br>CI 0.034–0.161 | 0.555 (0.462–0.681)<br>CI 0.375–0.758 | 0.772 (0.711–0.841), 3 seeds | 0.683 (0.250–1.000), 3 seeds | 0.013 (0.000–0.030)<br>CI 0.000–0.084 | 0.084 (0.076–0.092)<br>CI 0.040–0.158 | meets | meets |
+| m1 | 1 | 0.000<br>CI 0.000–0.037 | 0.000<br>CI 0.000–0.031 | 0.000, 3 seeds | 0.000, 3 seeds | 0.023 (0.010–0.040)<br>CI 0.002–0.097 | 0.499 (0.361–0.605)<br>CI 0.281–0.688 | meets | meets |
+| m1 | 1.5 | 0.003 (0.000–0.010)<br>CI 0.000–0.054 | 0.059 (0.008–0.092)<br>CI 0.001–0.158 | 0.047 (0.023–0.063), 3 seeds | 0.333 (0.000–1.000), 3 seeds | 0.020 (0.000–0.040)<br>CI 0.000–0.097 | 0.473 (0.353–0.571)<br>CI 0.273–0.657 | meets | meets |
+| m1 | 2 | 0.020 (0.010–0.030)<br>CI 0.002–0.084 | 0.185 (0.076–0.244)<br>CI 0.040–0.328 | 0.186 (0.140–0.238), 3 seeds | 0.333 (0.000–1.000), 3 seeds | 0.020 (0.000–0.040)<br>CI 0.000–0.097 | 0.403 (0.311–0.496)<br>CI 0.235–0.584 | meets | meets |
+| m1 | 3 | 0.066 (0.059–0.079)<br>CI 0.028–0.149 | 0.364 (0.193–0.479)<br>CI 0.132–0.568 | 0.422 (0.302–0.492), 3 seeds | 0.583 (0.250–1.000), 3 seeds | 0.013 (0.000–0.030)<br>CI 0.000–0.084 | 0.280 (0.252–0.319)<br>CI 0.183–0.408 | meets | meets |
+| aso | 1 | 0.000<br>CI 0.000–0.037 | 0.000<br>CI 0.000–0.031 | 0.000, 3 seeds | 0.000, 2 seeds | 0.020 (0.000–0.030)<br>CI 0.000–0.084 | 0.462 (0.345–0.521)<br>CI 0.265–0.609 | meets | meets |
+| aso | 1.5 | 0.003 (0.000–0.010)<br>CI 0.000–0.054 | 0.048 (0.008–0.126)<br>CI 0.001–0.198 | 0.038 (0.000–0.113), 3 seeds | 0.167 (0.000–0.333), 2 seeds | 0.017 (0.000–0.030)<br>CI 0.000–0.084 | 0.443 (0.345–0.521)<br>CI 0.265–0.609 | meets | meets |
+| aso | 2 | 0.033 (0.020–0.050)<br>CI 0.005–0.111 | 0.311 (0.185–0.378)<br>CI 0.125–0.468 | 0.345 (0.293–0.403), 3 seeds | 0.333 (0.000–0.667), 2 seeds | 0.013 (0.000–0.030)<br>CI 0.000–0.084 | 0.300 (0.244–0.345)<br>CI 0.175–0.434 | meets | meets |
+| aso | 3 | 0.106 (0.079–0.149)<br>CI 0.041–0.231 | 0.465 (0.361–0.521)<br>CI 0.281–0.609 | 0.544 (0.500–0.597), 3 seeds | 0.333 (0.000–0.667), 2 seeds | 0.013 (0.000–0.030)<br>CI 0.000–0.084 | 0.210 (0.160–0.261)<br>CI 0.105–0.346 | meets | meets |
+
+Defect share of the evaluation rows: 0.541. Mean over seeds, (min–max); CI is the
+95% Wilson envelope. Error rates (misses and false alarms caught) are over the seeds that
+had such an error at τ. G1: remaining FPR against α; G2: normals not auto-accepted
+against r·α. r = 1 is the two-way rule; r = 2 is the demo's band (`demo_ratio`, fixed in
+A4.1, not chosen from these results).
+
+#### isp_ad / pooled, FPR target 0.05
+
+| Setting | r | Normals reviewed | Defects reviewed | Misses caught (seeds) | False alarms caught (seeds) | Point misses caught (seeds) | Remaining FPR | Remaining miss rate | G1 | G2 |
+|---|---|---|---|---|---|---|---|---|---|---|
+| m100 | 1 | 0.000<br>CI 0.000–0.006 | 0.000<br>CI 0.000–0.014 | 0.000, 3 seeds | 0.000, 3 seeds | 0.000, 3 seeds | 0.020 (0.013–0.030)<br>CI 0.007–0.047 | 0.521 (0.487–0.555)<br>CI 0.427–0.613 | meets | meets |
+| m100 | 1.5 | 0.024 (0.017–0.033)<br>CI 0.009–0.051 | 0.167 (0.094–0.260)<br>CI 0.065–0.316 | 0.198 (0.085–0.333), 3 seeds | 0.366 (0.222–0.500), 3 seeds | 0.182 (0.110–0.286), 3 seeds | 0.013 (0.008–0.023)<br>CI 0.004–0.039 | 0.415 (0.370–0.445)<br>CI 0.314–0.505 | meets | meets |
+| m100 | 2 | 0.051 (0.045–0.058)<br>CI 0.031–0.080 | 0.272 (0.200–0.389)<br>CI 0.156–0.449 | 0.333 (0.186–0.517), 3 seeds | 0.612 (0.600–0.625), 3 seeds | 0.296 (0.207–0.440), 3 seeds | 0.008 (0.005–0.012)<br>CI 0.002–0.024 | 0.343 (0.268–0.396)<br>CI 0.218–0.456 | meets | meets |
+| m100 | 3 | 0.099 (0.088–0.110)<br>CI 0.068–0.138 | 0.406 (0.328–0.517)<br>CI 0.275–0.576 | 0.532 (0.380–0.694), 3 seeds | 0.799 (0.722–0.875), 3 seeds | 0.505 (0.366–0.655), 3 seeds | 0.004 (0.002–0.008)<br>CI 0.000–0.019 | 0.240 (0.170–0.302)<br>CI 0.129–0.360 | meets | meets |
+| m10 | 1 | 0.000<br>CI 0.000–0.006 | 0.000<br>CI 0.000–0.014 | 0.000, 3 seeds | 0.000, 3 seeds | 0.000, 3 seeds | 0.022 (0.013–0.028)<br>CI 0.007–0.045 | 0.511 (0.498–0.528)<br>CI 0.438–0.588 | meets | meets |
+| m10 | 1.5 | 0.024 (0.018–0.035)<br>CI 0.010–0.053 | 0.180 (0.151–0.211)<br>CI 0.113–0.264 | 0.238 (0.205–0.279), 3 seeds | 0.403 (0.235–0.600), 3 seeds | 0.202 (0.169–0.253), 3 seeds | 0.013 (0.008–0.022)<br>CI 0.004–0.037 | 0.389 (0.381–0.396)<br>CI 0.325–0.456 | meets | meets |
+| m10 | 2 | 0.048 (0.045–0.052)<br>CI 0.031–0.072 | 0.299 (0.226–0.426)<br>CI 0.180–0.487 | 0.405 (0.250–0.586), 3 seeds | 0.588 (0.500–0.733), 3 seeds | 0.366 (0.244–0.530), 3 seeds | 0.009 (0.007–0.013)<br>CI 0.003–0.026 | 0.302 (0.219–0.374)<br>CI 0.173–0.433 | meets | meets |
+| m10 | 3 | 0.088 (0.080–0.093)<br>CI 0.061–0.119 | 0.442 (0.355–0.528)<br>CI 0.300–0.588 | 0.631 (0.455–0.736), 3 seeds | 0.671 (0.588–0.800), 3 seeds | 0.592 (0.427–0.711), 3 seeds | 0.007 (0.005–0.012)<br>CI 0.002–0.024 | 0.187 (0.140–0.272)<br>CI 0.103–0.328 | meets | meets |
+| m1 | 1 | 0.000<br>CI 0.000–0.006 | 0.000<br>CI 0.000–0.014 | 0.000, 3 seeds | 0.000, 3 seeds | 0.000, 3 seeds | 0.019 (0.013–0.025)<br>CI 0.007–0.041 | 0.458 (0.389–0.498)<br>CI 0.332–0.558 | meets | meets |
+| m1 | 1.5 | 0.030 (0.022–0.037)<br>CI 0.013–0.055 | 0.169 (0.155–0.181)<br>CI 0.116–0.232 | 0.225 (0.174–0.252), 3 seeds | 0.471 (0.333–0.625), 3 seeds | 0.223 (0.165–0.273), 3 seeds | 0.011 (0.005–0.017)<br>CI 0.002–0.030 | 0.356 (0.291–0.411)<br>CI 0.239–0.471 | meets | meets |
+| m1 | 2 | 0.059 (0.038–0.075)<br>CI 0.026–0.099 | 0.294 (0.215–0.377)<br>CI 0.170–0.437 | 0.460 (0.265–0.680), 3 seeds | 0.587 (0.467–0.750), 3 seeds | 0.418 (0.235–0.652), 3 seeds | 0.008 (0.003–0.013)<br>CI 0.001–0.026 | 0.255 (0.125–0.366)<br>CI 0.090–0.426 | meets | meets |
+| m1 | 3 | 0.095 (0.073–0.117)<br>CI 0.055–0.145 | 0.434 (0.408–0.468)<br>CI 0.350–0.528 | 0.687 (0.643–0.767), 3 seeds | 0.684 (0.636–0.750), 3 seeds | 0.612 (0.549–0.712), 3 seeds | 0.006 (0.003–0.008)<br>CI 0.001–0.019 | 0.146 (0.091–0.174)<br>CI 0.062–0.224 | meets | meets |
+| aso | 1 | 0.000<br>CI 0.000–0.006 | 0.000<br>CI 0.000–0.014 | 0.000, 3 seeds | 0.000, 3 seeds | 0.000, 3 seeds | 0.019 (0.013–0.025)<br>CI 0.007–0.041 | 0.453 (0.381–0.491)<br>CI 0.325–0.550 | meets | meets |
+| aso | 1.5 | 0.029 (0.020–0.035)<br>CI 0.011–0.053 | 0.172 (0.166–0.177)<br>CI 0.126–0.228 | 0.224 (0.192–0.248), 3 seeds | 0.471 (0.333–0.625), 3 seeds | 0.211 (0.181–0.246), 3 seeds | 0.011 (0.005–0.017)<br>CI 0.002–0.030 | 0.352 (0.287–0.396)<br>CI 0.236–0.456 | meets | meets |
+| aso | 2 | 0.048 (0.035–0.057)<br>CI 0.023–0.078 | 0.270 (0.223–0.298)<br>CI 0.177–0.356 | 0.404 (0.285–0.485), 3 seeds | 0.471 (0.333–0.625), 3 seeds | 0.343 (0.241–0.446), 3 seeds | 0.011 (0.005–0.017)<br>CI 0.002–0.030 | 0.273 (0.196–0.351)<br>CI 0.153–0.410 | meets | meets |
+| aso | 3 | 0.102 (0.073–0.120)<br>CI 0.055–0.148 | 0.435 (0.415–0.457)<br>CI 0.357–0.517 | 0.675 (0.623–0.743), 3 seeds | 0.662 (0.600–0.750), 3 seeds | 0.608 (0.554–0.708), 3 seeds | 0.007 (0.003–0.010)<br>CI 0.001–0.022 | 0.150 (0.098–0.185)<br>CI 0.068–0.236 | meets | meets |
+
+Defect share of the evaluation rows: 0.306. Mean over seeds, (min–max); CI is the
+95% Wilson envelope. Error rates (misses and false alarms caught) are over the seeds that
+had such an error at τ. G1: remaining FPR against α; G2: normals not auto-accepted
+against r·α. r = 1 is the two-way rule; r = 2 is the demo's band (`demo_ratio`, fixed in
+A4.1, not chosen from these results).
+
+### Memory effects at fixed r (α = 0.1, rows that move)
+
+#### mvtec_ad: rows that move, FPR target 0.1
+
+| Row | r | Comparison | Δ Misses caught | Δ Normal review rate | Δ Remaining miss rate | Moves |
+|---|---|---|---|---|---|---|
+| hazelnut | 1.5 | m1 vs m100 | n/a | +0.020 (+0.008 to +0.031) | +0.000 (+0.000 to +0.000) | normal review ↑ |
+| hazelnut | 1.5 | aso vs m100 | +0.000 (+0.000 to +0.000) | +0.059 (+0.046 to +0.069) | +0.000 (+0.000 to +0.000) | normal review ↑ |
+| hazelnut | 1.5 | aso vs m1 | n/a | +0.038 (+0.038 to +0.038) | +0.000 (+0.000 to +0.000) | normal review ↑ |
+| screw | 1.5 | m10 vs m100 | +0.308 (+0.276 to +0.334) | +0.043 (+0.030 to +0.050) | -0.020 (-0.059 to +0.008) | misses caught ↑, normal review ↑ |
+| screw | 1.5 | m1 vs m100 | -0.072 (-0.168 to +0.003) | +0.036 (+0.020 to +0.050) | +0.176 (+0.101 to +0.227) | normal review ↑, remaining miss ↑ |
+| screw | 1.5 | aso vs m100 | -0.061 (-0.109 to -0.012) | +0.076 (+0.050 to +0.119) | +0.106 (+0.008 to +0.168) | misses caught ↓, normal review ↑, remaining miss ↑ |
+| screw | 2 | m10 vs m100 | +0.172 (+0.050 to +0.237) | +0.040 (+0.010 to +0.079) | -0.006 (-0.008 to +0.000) | misses caught ↑, normal review ↑ |
+| screw | 2 | m1 vs m100 | -0.021 (-0.128 to +0.051) | +0.089 (+0.089 to +0.089) | +0.104 (+0.059 to +0.160) | normal review ↑, remaining miss ↑ |
+| screw | 2 | aso vs m100 | -0.079 (-0.183 to +0.007) | +0.073 (+0.040 to +0.129) | +0.081 (+0.017 to +0.134) | normal review ↑, remaining miss ↑ |
+| screw | 3 | m1 vs m100 | -0.200 (-0.263 to -0.163) | +0.043 (-0.040 to +0.119) | +0.101 (+0.059 to +0.151) | misses caught ↓, remaining miss ↑ |
+| pooled | 1.5 | m10 vs m100 | +0.303 (+0.276 to +0.334) | +0.027 (+0.026 to +0.030) | -0.012 (-0.037 to +0.005) | misses caught ↑, normal review ↑ |
+| pooled | 1.5 | m1 vs m100 | -0.084 (-0.168 to -0.033) | +0.027 (+0.022 to +0.039) | +0.111 (+0.063 to +0.143) | misses caught ↓, normal review ↑, remaining miss ↑ |
+| pooled | 1.5 | aso vs m100 | -0.059 (-0.127 to +0.010) | +0.066 (+0.052 to +0.086) | +0.067 (+0.005 to +0.106) | normal review ↑, remaining miss ↑ |
+| pooled | 1.5 | aso vs m1 | +0.025 (-0.094 to +0.177) | +0.039 (+0.022 to +0.065) | -0.044 (-0.058 to -0.037) | normal review ↑ |
+| pooled | 2 | m10 vs m100 | +0.168 (+0.050 to +0.228) | +0.014 (+0.004 to +0.022) | -0.004 (-0.005 to +0.000) | misses caught ↑ |
+| pooled | 2 | m1 vs m100 | -0.030 (-0.128 to +0.051) | +0.050 (+0.030 to +0.069) | +0.065 (+0.037 to +0.101) | normal review ↑, remaining miss ↑ |
+| pooled | 2 | aso vs m100 | -0.080 (-0.183 to -0.008) | +0.047 (+0.017 to +0.091) | +0.051 (+0.011 to +0.085) | normal review ↑, remaining miss ↑ |
+| pooled | 3 | m1 vs m100 | -0.201 (-0.266 to -0.163) | +0.029 (-0.004 to +0.069) | +0.063 (+0.037 to +0.095) | misses caught ↓, remaining miss ↑ |
+
+Δ = setting − reference per seed (paired), mean (min to max). A metric moves
+when the per-seed ranges do not overlap (the A3.4 reading rule).
+
+#### isp_ad: rows that move, FPR target 0.1
+
+| Row | r | Comparison | Δ Misses caught | Δ Normal review rate | Δ Remaining miss rate | Moves |
+|---|---|---|---|---|---|---|
+| LSM_2 | 1.5 | m10 vs m100 | -0.361 (-0.600 to -0.150) | -0.032 (-0.045 to -0.020) | +0.000 (-0.010 to +0.010) | misses caught ↓, normal review ↓ |
+| LSM_2 | 2 | m10 vs m100 | -0.306 (-0.500 to -0.150) | -0.025 (-0.040 to -0.010) | +0.000 (+0.000 to +0.000) | misses caught ↓ |
+| LSM_2 | 3 | m10 vs m100 | -0.439 (-0.500 to -0.350) | -0.017 (-0.050 to +0.015) | +0.010 (+0.010 to +0.010) | misses caught ↓ |
+| LSM_1 | 1.5 | m1 vs m100 | +0.144 (+0.013 to +0.388) | +0.005 (-0.045 to +0.045) | -0.165 (-0.200 to -0.137) | remaining miss ↓ |
+| LSM_1 | 1.5 | aso vs m100 | +0.103 (-0.056 to +0.357) | +0.020 (-0.020 to +0.045) | -0.161 (-0.200 to -0.126) | remaining miss ↓ |
+| ASM | 2 | aso vs m100 | +0.165 (+0.118 to +0.219) | +0.020 (-0.010 to +0.065) | -0.090 (-0.135 to -0.068) | misses caught ↑ |
+| ASM | 3 | m1 vs m100 | +0.046 (+0.026 to +0.068) | +0.022 (-0.005 to +0.045) | -0.027 (-0.054 to -0.014) | misses caught ↑, remaining miss ↓ |
+| ASM | 3 | aso vs m100 | +0.046 (+0.026 to +0.068) | +0.028 (-0.005 to +0.075) | -0.027 (-0.054 to -0.014) | misses caught ↑, remaining miss ↓ |
+| pooled | 1.5 | aso vs m100 | +0.146 (+0.069 to +0.235) | +0.008 (+0.003 to +0.017) | -0.091 (-0.117 to -0.072) | misses caught ↑ |
+| pooled | 2 | aso vs m100 | +0.118 (+0.033 to +0.225) | +0.000 (-0.012 to +0.012) | -0.072 (-0.102 to -0.038) | misses caught ↑ |
+
+Δ = setting − reference per seed (paired), mean (min to max). A metric moves
+when the per-seed ranges do not overlap (the A3.4 reading rule).
+
+### Illustration: an operator's view at 1% defects (r = 2, α = 0.1)
+
+Per 1,000 items at a defect share of 1%, from the per-group mean rates (protocol, "A4.2's analysis"). **Illustrative only:** the evaluation sets are 27–54% defects, and a line's real defect rate decides these numbers.
+
+| Row | Setting | Sent to review | Defects rescued | False alarms avoided | Defects still auto-accepted |
+|---|---|---|---|---|---|
+| mvtec_ad / hazelnut | m100 | 93.5 | 0.0 | 22.7 | 0.0 |
+| mvtec_ad / hazelnut | m10 | 88.6 | 0.1 | 17.6 | 0.0 |
+| mvtec_ad / hazelnut | m1 | 113.8 | 0.0 | 20.2 | 0.0 |
+| mvtec_ad / hazelnut | aso | 121.5 | 0.1 | 22.7 | 0.0 |
+| mvtec_ad / screw | m100 | 58.2 | 1.1 | 9.8 | 0.6 |
+| mvtec_ad / screw | m10 | 98.9 | 2.1 | 13.1 | 0.5 |
+| mvtec_ad / screw | m1 | 148.4 | 2.4 | 22.9 | 1.6 |
+| mvtec_ad / screw | aso | 130.9 | 1.6 | 26.1 | 1.4 |
+| isp_ad / pooled | m100 | 132.3 | 1.7 | 33.0 | 1.7 |
+| isp_ad / pooled | m10 | 123.8 | 1.8 | 30.8 | 1.2 |
+| isp_ad / pooled | m1 | 122.1 | 1.5 | 42.9 | 1.0 |
+| isp_ad / pooled | aso | 132.6 | 1.7 | 38.0 | 1.0 |
+
+### Readings
+
+1. **The guarantees hold on every row.** G1 (remaining FPR ≤ α) and G2 (normals not auto-accepted ≤ r·α) meet on all 96 MVTec AD rows and all 192 ISP-AD rows, at every target, and neither clearly breaks anywhere. With a band (r ≥ 1.5), the highest mean remaining FPR in the tables above is 0.040 on MVTec AD (screw m100, r = 1.5, α = 0.1) and 0.037 for ISP-AD pooled (m1, r = 1.5, α = 0.1); the highest of the two-way rule (r = 1) is 0.050 and 0.067. G2's closest row is LSM_1 aso at r = 1.5, α = 0.1, with 0.135 of normals not auto-accepted against 0.150 (`isp_ad/review_zone_alpha0.1.csv`).
+2. **Misses caught and review load both grow with r.** For `m100` at α = 0.1:
+   - **MVTec AD pooled:** the band catches 0.377 / 0.640 / 0.920 of the misses at r = 1.5 / 2 / 3, while 0.029 / 0.078 / 0.181 of normals and 0.102 / 0.182 / 0.298 of defects are reviewed; the remaining miss rate falls from 0.104 (r = 1) to 0.065 / 0.035 / 0.009.
+   - **ISP-AD pooled:** 0.308 / 0.511 / 0.728 of the misses, at 0.072 / 0.131 / 0.236 of normals and 0.197 / 0.307 / 0.467 of defects reviewed; the remaining miss rate falls from 0.343 to 0.240 / 0.170 / 0.093.
+3. **False alarms caught rest on few errors on MVTec AD.** At α = 0.1 the rate is defined on 2–3 seeds per MVTec AD row (hazelnut aso: 2), at α = 0.05 on 1–3 (hazelnut aso: 1). Hazelnut's misses are rarer still: misses caught is defined on 0–2 seeds at α = 0.1, and on none for m1, which misses no defect at τ. Pooled MVTec AD `m100` catches 0.333 / 0.417 / 0.611 of the false alarms at r = 1.5 / 2 / 3; ISP-AD pooled 0.463 / 0.566 / 0.735.
+4. **Point defects on ISP-AD are caught at the same rate as all defects.** Pooled `m100` at α = 0.1 catches 0.305 / 0.497 / 0.721 of the point misses at r = 1.5 / 2 / 3, against 0.308 / 0.511 / 0.728 of all misses.
+5. **On MVTec AD the same band costs more with a smaller bank; on ISP-AD it mostly does not.**
+   - **MVTec AD:** at a fixed r, `m1` and `aso` review more normals and leave more misses than `m100` on screw and pooled (pooled at r = 2: normal review +0.050 and +0.047, remaining miss rate +0.065 and +0.051, all moves), so keeping the same miss rate with a smaller bank takes a wider band and more review. `m10` instead catches a larger share of its misses (pooled +0.303 at r = 1.5, +0.168 at r = 2).
+   - **ISP-AD:** pooled, only `aso` against `m100` moves, catching more of the misses (+0.146 at r = 1.5, +0.118 at r = 2). Per modality, LSM_2 `m10` catches fewer (−0.306 to −0.439), and LSM_1 `m1` and `aso` leave fewer misses at r = 1.5 (−0.165, −0.161).
+   - **aso against m1** never moves on ISP-AD, as A3.3's near-duplicate note predicts; on MVTec AD it moves only in normal review at r = 1.5 (hazelnut +0.038, pooled +0.039).
+6. **What 1% defects would mean for an operator.** For ISP-AD pooled `m100` at r = 2, the band sends 132.3 of every 1,000 items to review, rescues 1.7 defects from being auto-accepted, avoids 33.0 false alarms, and still auto-accepts 1.7 defects. MVTec AD screw `m100`: 58.2 reviewed, 1.1 rescued, 9.8 false alarms avoided, 0.6 still accepted. At a low defect rate most reviewed items are good ones. Whether that is worth it depends on the cost of a review against the cost of a miss and on the line's defect rate, so **no band width is recommended here** (rule 4); the demo keeps r = 2, fixed in A4.1.
+7. **Empty bands are reported, not patched.** Every r = 1 row reviews nothing and equals the two-way rule. On ISP-AD at α = 0.02, the r = 1.5 band is empty on all 36 runs (its lower rank equals τ's, 150), so that row also reviews nothing (in `isp_ad/review_zone_alpha0.02.md`), exactly as the protocol's rank table predicts.
+
+Figures are P4.2's (Pratyush), drawn from `artifacts/results/review_zone/`.
+
 ## Stress tests (P4.1) — draft, no real runs yet
 
 **Question.** A threshold τ fitted on clean calibration images promises FPR ≤ α with 95% confidence, as long as new good images come from the same conditions. Factory conditions drift. How much drift does the promise survive, and do smaller memory banks lose it sooner?
