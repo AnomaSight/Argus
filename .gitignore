@@ -20,3 +20,6 @@ frontend/dist/
 # env / os
 .env
 .DS_Store
+
+# demo sample images (MVTec AD, CC BY-NC-SA; scripts/demo_images.sh)
+demo_images/

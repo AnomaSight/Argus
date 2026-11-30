@@ -1,11 +1,11 @@
 import { useEffect, useRef, type RefObject } from "react";
 
-// The model's real heatmap, drawn as 90,000 particles (a 300 x 300 jittered grid). Each particle
+// The model's real heatmap, drawn as 250,000 particles (a 500 x 500 jittered grid). Each particle
 // takes the colour of the backend's heatmap PNG at the exact point where it lands, so the
 // settled picture is the model's output, only made of grains. When `play` turns on, the
 // particles leave the memory bank (`from`) and settle into place; with `play` off (reduced
 // motion, Skip) the settled picture is drawn at once.
-const GRID = 300;
+const GRID = 500;
 const COUNT = GRID * GRID;
 const FLIGHT = 1100; // ms per particle
 const SPREAD = 700; // ms between the first and the last particle leaving
@@ -147,5 +147,5 @@ export default function ParticleHeatmap({ src, play, from, className }: Props) {
     };
   }, [src, play, from]);
 
-  return <canvas ref={canvas} className={className} role="img" aria-label="Anomaly heatmap, drawn as 90,000 particles" />;
+  return <canvas ref={canvas} className={className} role="img" aria-label="Anomaly heatmap, drawn as 250,000 particles" />;
 }
