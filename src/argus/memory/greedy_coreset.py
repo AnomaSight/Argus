@@ -42,6 +42,7 @@ from __future__ import annotations
 
 import logging
 import time
+from collections.abc import Callable
 from dataclasses import dataclass, field
 
 import numpy as np
@@ -102,6 +103,7 @@ def greedy_coreset(
     method: str = "matvec",
     projection_dim: int = PROJECTION_DIM,
     chunk_rows: int = CHUNK_ROWS,
+    stop: Callable[[int, float], bool] | None = None,
 ) -> Coreset:
     """Select k of the N rows of ``features`` (N, D) greedily, from a seeded random start.
 
@@ -109,6 +111,12 @@ def greedy_coreset(
     chunk). ``device``: through ``resolve_device`` ("auto", "cpu", "mps", "cuda[:N]").
     Raises ValueError for non-2-D or empty input, k outside 1..N, NaN or inf, or an unknown
     method. See the module docstring for d(k), radius(k) and the timing.
+
+    ``stop`` (A4.3): an optional ``stop(k, d_k) -> bool``, called after each step with the
+    number of points selected and d(k) as a Python float (the stored float32 value). When it
+    returns True, greedy ends there and returns that prefix of the run it would have made
+    (order, d, seconds), with ``info["stopped_at"] = k``. ``CertifiedStop(k10)`` from
+    ``argus.memory.aso`` is one. With ``stop=None`` nothing changes.
     """
     start_clock = time.perf_counter()
     if method not in METHODS:
@@ -141,6 +149,7 @@ def greedy_coreset(
     current = torch.tensor(float("inf"), device=dev)  # d(1): distance to the empty set
     sync(dev)
     stamps: list[tuple[int, float]] = [(0, time.perf_counter() - start_clock)]
+    stopped_at = None
     for j in range(k):
         order[j] = idx
         d[j] = current
@@ -156,9 +165,17 @@ def greedy_coreset(
         # First maximum: if every unselected point is at distance 0 (duplicates), this is
         # the lowest unselected index, so order stays unique.
         current, idx = torch.max(min_d, dim=0)
+        if stop is not None and stop(j + 1, float(d[j])):
+            stopped_at = j + 1
+            sync(dev)
+            stamps.append((j + 1, time.perf_counter() - start_clock))
+            order, d = order[: j + 1], d[: j + 1]
+            break
         if (j + 1) % TIMING_EVERY == 0 or j + 1 == k:
             sync(dev)
             stamps.append((j + 1, time.perf_counter() - start_clock))
+    if stopped_at is not None:
+        k = stopped_at  # the stop's stamp replaces the regular one (the loop broke first)
     steps, secs = zip(*stamps, strict=True)
     seconds = np.interp(np.arange(1, k + 1), steps, secs)
     final_radius = max(float(current), 0.0)  # all N selected: every min_d is -1
@@ -169,6 +186,8 @@ def greedy_coreset(
         "device": device_name(dev),
         "method": method,
     }
+    if stopped_at is not None:
+        info["stopped_at"] = stopped_at
     log.info(
         "greedy coreset: %d / %d points in %.1f s (%.2f ms per step) on %s, %s",
         k,

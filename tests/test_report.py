@@ -81,3 +81,70 @@ def test_isp_ad_style_run_without_test_goods(fake_run):
     run = fake_run(n_test_good=0)
     calibrate(run, 0.05, 0.05)
     assert 0.5 < evaluate(run, 0.05, 0.05)["image_auroc"] <= 1.0
+
+
+# A3.2: recall on point defects alone (ISP-AD), the protocol's comparison with Deng.
+
+ISP_LIKE = dict(dataset="isp_ad", category="ASM", n_test_good=0, defect_shift=1.0,
+                defect_types=("points", "area"))  # fmt: skip
+MVTEC_HEADER = (
+    "| Setting | FPR | Recall | Image AUROC | Pixel AUROC | PRO | Bank MB | ms/image | Setup s |"
+)
+
+
+def test_point_recall_by_hand(fake_run):
+    from argus.calibration.tolerance import load_threshold
+    from argus.evaluation.operating_point import wilson_interval
+
+    run = fake_run(**ISP_LIKE)
+    manifest = pd.read_csv(run.parents[4] / "splits/isp_ad/ASM/seed20260801.csv")
+    assert manifest[manifest.label == 1].defect_type.value_counts().to_dict() == {
+        "points": 35, "area": 35}  # fmt: skip
+    calibrate(run, 0.1, 0.05)
+    r = evaluate(run, 0.1, 0.05)
+    df = pd.read_parquet(run / "scores.parquet")
+    tau = load_threshold(run, 0.1, 0.05).tau
+    pts = df[(df.role == "test") & (df.defect_type == "points")]
+    flagged = int((pts.score > tau).sum())
+    assert 0 < flagged < len(pts)  # a real test: some points are missed
+    assert (r["n_point"], r["flagged_point"]) == (35, flagged)
+    assert r["recall_point"] == pytest.approx(flagged / 35)
+    assert (r["recall_point_ci_low"], r["recall_point_ci_high"]) == wilson_interval(flagged, 35)
+    assert (r["n_normal"], r["n_defect"]) == (91, 70)
+    assert r["recall_point"] != r["recall"]  # points only, not all defects
+
+
+def test_point_recall_is_nan_without_points(fake_run):
+    run = fake_run()
+    calibrate(run, 0.1, 0.05)
+    r = evaluate(run, 0.1, 0.05)
+    for k in ("recall_point", "recall_point_ci_low", "recall_point_ci_high", "n_point",
+              "flagged_point"):  # fmt: skip
+        assert math.isnan(r[k])
+
+
+def test_point_counts_summed_and_column_only_with_points(fake_run):
+    for seed in (1, 2, 3):
+        fake_run(seed=seed, **ISP_LIKE)
+        fake_run(seed=seed)  # MVTec-like hazelnut beside it
+    art = fake_run(seed=1).parents[4]
+    csv = build_report(art, "isp_ad", "ASM", 0.1, 0.05)
+    t = pd.read_csv(csv).iloc[0]
+    seeds = pd.read_csv(csv.with_name(csv.stem + "_seeds.csv"))
+    assert (t.n_point, t.flagged_point) == (105, seeds.flagged_point.sum())
+    assert t.recall_point == pytest.approx(seeds.recall_point.mean())
+    assert (t.recall_point_min, t.recall_point_max) == (seeds.recall_point.min(),
+                                                        seeds.recall_point.max())  # fmt: skip
+    assert t.recall_point_ci_low == seeds.recall_point_ci_low.min()
+    assert t.recall_point_ci_high == seeds.recall_point_ci_high.max()
+    md = csv.with_suffix(".md").read_text()
+    assert "| Setting | FPR | Recall | Point recall | Image AUROC |" in md
+    assert md.count("<br>CI") == 3  # FPR, recall and point recall each carry the envelope
+
+    mv = build_report(art, "mvtec_ad", "hazelnut", 0.1, 0.05)
+    text = mv.with_suffix(".md").read_text()
+    assert MVTEC_HEADER in text and "Point recall" not in text
+    rows = [ln for ln in text.splitlines() if ln.startswith("| ")]
+    assert {ln.count(" | ") for ln in rows} == {MVTEC_HEADER.count(" | ")}  # no extra cell
+    m = pd.read_csv(mv).iloc[0]
+    assert math.isnan(m.recall_point) and math.isnan(m.n_point) and math.isnan(m.flagged_point)

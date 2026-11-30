@@ -308,11 +308,27 @@ export default function InspectPage() {
                 band={band}
                 onChange={setTau}
               />
-              <div className="legend" aria-label={`Heatmap scale from ${result.heatmap_range[0]} to ${result.heatmap_range[1]}`}>
-                <span>{result.heatmap_range[0].toFixed(2)}</span>
-                <span className="legend-bar" />
-                <span>{result.heatmap_range[1].toFixed(2)}</span>
-              </div>
+              {/* The colour range is fixed per model with tau in the middle (backend: heatmap_range). */}
+              <figure className="legend" aria-label={`Heatmap colour: patch score from ${result.heatmap_range[0].toFixed(2)} (clear) through τ ${result.tau.toFixed(2)} (orange) to ${result.heatmap_range[1].toFixed(2)} (pale yellow)`}>
+                <figcaption>Heatmap colour = patch score</figcaption>
+                <span className="legend-bar">
+                  <i className="legend-tau" />
+                </span>
+                <span className="legend-labels" aria-hidden="true">
+                  <span>
+                    {result.heatmap_range[0].toFixed(2)}
+                    <small>normal</small>
+                  </span>
+                  <span>
+                    τ {result.tau.toFixed(2)}
+                    <small>cut-off</small>
+                  </span>
+                  <span>
+                    {result.heatmap_range[1].toFixed(2)}
+                    <small>most anomalous</small>
+                  </span>
+                </span>
+              </figure>
               <label className="opacity">
                 <span>Heatmap</span>
                 <input
@@ -343,8 +359,6 @@ export default function InspectPage() {
       </section>
 
       {error && <p className="error" role="alert">{error}</p>}
-      {/* Remove once P3.2 serves trained banks through argus.load_detector(). */}
-      <p className="fine">Scores come from the PatchCore memory bank you picked. τ was fitted on its calibration images only.</p>
     </main>
   );
 }
