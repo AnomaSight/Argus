@@ -148,6 +148,8 @@ select {
 .heat { opacity: 0; filter: blur(14px); transition: opacity 1.2s ease-in, filter 1.5s var(--settle); mix-blend-mode: screen; }
 .past-heat .heat { opacity: 1; filter: blur(0); }
 /* Once landed, the opacity slider drives it directly. */
+/* The particle heatmap animates itself: no fade or blur on top. */
+.heat.particles { filter: none; transition: none; }
 .phase-done .heat { opacity: var(--heat, 1); transition: opacity 0.12s linear; }
 .waiting { position: absolute; inset: 0; display: grid; place-items: center; font-family: var(--mono); font-size: 13px; color: var(--ink-3); }
 

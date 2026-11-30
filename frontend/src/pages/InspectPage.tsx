@@ -3,6 +3,7 @@ import { useEffect, useRef, useState, type CSSProperties } from "react";
 import { getModels, inspect } from "../api/client";
 import { decideVerdict, type InspectResponse, type ModelInfo } from "../api/types";
 import ImageUpload from "../components/ImageUpload";
+import ParticleHeatmap from "../components/ParticleHeatmap";
 import ThresholdSlider from "../components/ThresholdSlider";
 import VerdictBadge from "../components/VerdictBadge";
 
@@ -260,7 +261,14 @@ export default function InspectPage() {
                 </div>
                 {/* Once the tiles land, one continuous image replaces them: no tile seams. */}
                 <img className="view" src={`data:image/png;base64,${result.input_png_base64}`} alt="" />
-                <img className="heat" src={`data:image/png;base64,${result.heatmap_png_base64}`} alt="Anomaly heatmap" />
+                {ORDER.indexOf(phase) >= ORDER.indexOf("heat") && (
+                  <ParticleHeatmap
+                    className="heat particles"
+                    src={result.heatmap_png_base64}
+                    play={phase !== "done"}
+                    from={core}
+                  />
+                )}
               </>
             ) : (
               <p className="waiting">{phase === "reading" ? "Reading image" : "The verdict appears here"}</p>
