@@ -56,7 +56,7 @@ PRO is indicative only. The code at this commit computes no PRO, so the CSV's PR
 
 **PRO is indicative only.** Ours over all test images (0.94 and 0.96) is far from the official `full_pro` (0.59 and 0.73), and our defect-only PRO is 0.7 points (hazelnut) and 2.9 points (screw) below `anomaly_pro`. The official code at `fcaa92f` computes no PRO, so we cannot see how those columns were made. Ours follows the MVTec reference (P2.1).
 
-## Stress tests (P4.1) — draft, no real runs yet
+## Stress tests (P4.1)
 
 **Question.** A threshold τ fitted on clean calibration images promises FPR ≤ α with 95% confidence, as long as new good images come from the same conditions. Factory conditions drift. How much drift does the promise survive, and do smaller memory banks lose it sooner?
 
@@ -74,11 +74,50 @@ PRO is indicative only. The code at this commit computes no PRO, so the CSV's PR
 | `stress_alpha{α}_breaks.csv` | Per perturbation and setting: the first severity where mean FPR exceeds α, and where even the lowest per-seed Wilson lower bound is above α (clearly breaks). Empty when the promise holds at every severity. |
 | `stress_alpha{α}.md` | The breaks table as perturbation × setting, for this write-up. |
 
-**What to read off.**
-1. Which perturbations break the promise at all, and at what severity.
-2. Whether the order across settings is consistent: a smaller bank that exceeds α at a lower severity than `m100` for the same perturbation, across perturbations, is evidence that memory size costs robustness, not only accuracy.
-3. Recall at the same severities: drift that raises good images' scores usually raises defects' too, so recall can rise while FPR breaks.
+**Runs.** 480 stress folders (2 categories × 4 settings × 3 seeds × 4 perturbations × 5 severities), all passing `argus check-scores`, scored on the Mac (MPS) from the A3.1 banks. Levels: brightness and contrast factor 0.9, 0.8, 0.7, 0.6, 0.5; Gaussian blur radius 0.5, 1, 2, 3, 4 px at the original resolution; JPEG quality 90, 70, 50, 30, 10. Figures: `docs/figures/stress_mvtec_ad_{hazelnut,screw}_alpha{0.1,0.05}.png` (`make figures`).
 
-On MVTec AD the FPR intervals are about 8–9 points wide (protocol, "Precision limit"), so "exceeds" at a single severity is weak evidence on its own; "clearly breaks" and a consistent order across perturbations are what the conclusions rest on.
+**First severity at which mean FPR exceeds the target** ("clearly" = even the lowest per-seed Wilson lower bound is above it; "holds to 5" = never):
 
-*Results: pending P3.4 score files.*
+### hazelnut, target 10%
+
+| Perturbation | m100 | m10 | m1 | aso |
+|---|---|---|---|---|
+| blur | 5 | 5 | 5 | 5 |
+| brightness | holds to 5 | holds to 5 | holds to 5 | holds to 5 |
+| contrast | holds to 5 | holds to 5 | holds to 5 | holds to 5 |
+| jpeg | 4 (clearly 4) | 4 (clearly 4) | 4 (clearly 4) | 4 (clearly 4) |
+
+### hazelnut, target 5%
+
+| Perturbation | m100 | m10 | m1 | aso |
+|---|---|---|---|---|
+| blur | holds to 5 | holds to 5 | holds to 5 | holds to 5 |
+| brightness | holds to 5 | holds to 5 | holds to 5 | holds to 5 |
+| contrast | holds to 5 | holds to 5 | holds to 5 | holds to 5 |
+| jpeg | 4 (clearly 5) | 4 (clearly 4) | 4 (clearly 4) | 4 (clearly 4) |
+
+### screw, target 10%
+
+| Perturbation | m100 | m10 | m1 | aso |
+|---|---|---|---|---|
+| blur | 3 (clearly 4) | 4 (clearly 4) | 3 (clearly 4) | 3 (clearly 4) |
+| brightness | 5 (clearly 5) | 5 (clearly 5) | 4 | 4 (clearly 5) |
+| contrast | 5 | 5 | 5 | 5 |
+| jpeg | 4 (clearly 4) | 4 (clearly 4) | 4 (clearly 4) | 4 (clearly 4) |
+
+### screw, target 5%
+
+| Perturbation | m100 | m10 | m1 | aso |
+|---|---|---|---|---|
+| blur | 3 (clearly 4) | 4 (clearly 4) | 3 (clearly 4) | 3 (clearly 4) |
+| brightness | 5 | 5 | 5 | 4 |
+| contrast | 5 | 5 | 5 | 5 |
+| jpeg | 4 (clearly 5) | 4 (clearly 4) | 4 (clearly 4) | 4 (clearly 4) |
+
+**Readings.**
+1. **The promise fails as a cliff, not a slope.** Up to a point FPR stays at its clean level, then it jumps. JPEG at quality 50 leaves every setting at or below 4.6% FPR (10% target); at quality 30 FPR is 0.29–0.94 on hazelnut and 0.30–0.44 on screw, and at quality 10 every good part is flagged (FPR 1.00). Screw under blur holds at radius 1 px (≤ 5.0%) and breaks at radius 2 px (0.14–0.16; `m10` 0.096), then reaches 0.69–0.83 at 3 px. A calibrated τ gives no warning before the cliff: the measured FPR one step earlier looks healthy.
+2. **Which drift matters depends on the part.** Brightness and contrast down to half never break hazelnut; on screw they break only at the last one or two levels (brightness 0.5: FPR 0.22–0.30; contrast 0.5: 0.13–0.22 at the 10% target). Blur breaks hazelnut only at radius 4 px and only at the 10% target (FPR 0.12–0.16), but screw already at 2 px, where its thin thread edges blur away. JPEG breaks both at quality 30.
+3. **Smaller banks do not consistently break earlier.** The first-break severity is the same for all four settings in most cells. Where it differs, the order is mixed: on screw blur, `m10` exceeds at severity 4 while `m100`, `m1` and ASO exceed at 3; on screw brightness at 10%, `m1` and ASO exceed at 4 and the others at 5. Beyond the first break, size does change how badly it fails in one case: hazelnut JPEG quality 30, FPR 0.29 (`m100`), 0.51 (`m10`), 0.94 (`m1`) and 0.91 (ASO). So memory size mostly costs recall at the clean operating point (see the MVTec AD section), not the severity at which drift breaks the FPR promise.
+4. **Recall rises as FPR breaks, and that is not good news.** On screw at the 10% target, recall goes from 0.60–0.84 clean to 0.95–0.99 at blur radius 3 px and 1.00 at radius 4 px: the perturbation raises every score, so defects are flagged along with the good parts. Recall under drift must be read together with FPR.
+5. **What it means for deployment.** The guarantee is only as good as the match between calibration and production images. A JPEG setting or focus change of the size tested here invalidates τ outright, so a line needs monitoring of image quality (or of the score distribution of known-good parts) and recalibration after any imaging change, whatever the memory size.
+
