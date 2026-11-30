@@ -1,19 +1,22 @@
 import type { CSSProperties } from "react";
 
+import type { ReviewBand } from "../api/types";
+
 interface Props {
   tau: number; // where the cut-off sits now
   calibrated: number; // the fitted tau from the threshold file
   score: number;
   range: [number, number]; // the model's heatmap range: good images sit low, defects high
   alpha: number | null;
+  band?: ReviewBand | null; // the review band, already shifted with tau
   onChange: (tau: number) => void;
 }
 
 // Move tau and watch the verdict follow. The calibrated tau is marked, because only there does
 // the false-positive promise hold.
-export default function ThresholdSlider({ tau, calibrated, score, range, alpha, onChange }: Props) {
-  const lo = Math.min(range[0], score, calibrated);
-  const hi = Math.max(range[1], score, calibrated);
+export default function ThresholdSlider({ tau, calibrated, score, range, alpha, band, onChange }: Props) {
+  const lo = Math.min(range[0], score, calibrated, band?.tau_low ?? Infinity);
+  const hi = Math.max(range[1], score, calibrated, band?.tau_high ?? -Infinity);
   const pad = (hi - lo) * 0.06;
   const min = lo - pad;
   const max = hi + pad;
@@ -42,6 +45,13 @@ export default function ThresholdSlider({ tau, calibrated, score, range, alpha, 
           onChange={(e) => onChange(+e.target.value)}
           aria-valuetext={`tau ${tau.toFixed(3)}, ${score > tau ? "above" : "at or below"} the image score`}
         />
+        {band && band.tau_high > band.tau_low && (
+          <span
+            className="band"
+            style={{ left: at(band.tau_low), width: `calc(${at(band.tau_high)} - ${at(band.tau_low)})` }}
+            title={`review band ${band.tau_low.toFixed(3)} – ${band.tau_high.toFixed(3)}`}
+          />
+        )}
         <span className="mark calibrated" style={{ left: at(calibrated) }} title={`calibrated τ ${calibrated.toFixed(3)}`} />
         <span className="mark score" style={{ left: at(score) }} title={`score ${score.toFixed(3)}`} />
       </div>
@@ -49,6 +59,12 @@ export default function ThresholdSlider({ tau, calibrated, score, range, alpha, 
         <span>good ←</span>
         <span>
           <i className="dot calibrated" /> calibrated <i className="dot score" /> this image
+          {band && (
+            <>
+              {" "}
+              <i className="dot band" /> review
+            </>
+          )}
         </span>
         <span>→ defect</span>
       </div>

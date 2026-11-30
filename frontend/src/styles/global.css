@@ -273,6 +273,10 @@ select {
 .threshold-track input:focus-visible::-moz-range-thumb { outline: 2px solid var(--ink); outline-offset: 3px; }
 .threshold-track .mark { position: absolute; top: 3px; width: 2px; height: 16px; margin-left: -1px; border-radius: 1px; pointer-events: none; z-index: 1; }
 .mark.calibrated, .dot.calibrated { background: var(--ink); }
+.threshold-track .band { position: absolute; top: 6px; height: 10px; border-radius: 3px; pointer-events: none; z-index: 1;
+  background: color-mix(in srgb, var(--review) 35%, transparent); }
+.dot.band { background: color-mix(in srgb, var(--review) 55%, transparent); }
+.verdict-note { margin: 10px 0 0; font-family: var(--mono); font-size: 13px; color: var(--ink-2); }
 .mark.score { top: 6px; width: 8px; height: 8px; margin-left: -4px; border-radius: 50%; background: var(--review); }
 .dot { display: inline-block; width: 7px; height: 7px; border-radius: 50%; margin: 0 4px 0 10px; vertical-align: 0; }
 .dot.score { background: var(--review); }

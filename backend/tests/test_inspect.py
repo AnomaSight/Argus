@@ -10,10 +10,11 @@ from PIL import Image
 
 from app import config
 from app.main import app
-from app.schemas import InspectResponse
+from app.schemas import InspectResponse, ReviewBand
 from app.services import inference, model_registry
-from app.services.model_registry import ALPHA, DELTA, registry
+from app.services.model_registry import ALPHA, DELTA, RATIO, registry
 from argus import detector as det_module
+from argus.calibration.review_zone import fit_review_zone, read_calib_scores, save_review_zone
 from argus.data.transforms import image_transform, view_transform
 from argus.evaluation.fake_scores import write_fake_run
 from argus.evaluation.report import calibrate
@@ -58,6 +59,8 @@ def artifacts(tmp_path_factory):
         (run / "run.json").write_text(json.dumps(info))
         if setting != "m1":
             calibrate(run, ALPHA, DELTA)
+        if setting == "m100":  # P4.4: only m100 gets a review band
+            save_review_zone(fit_review_zone(read_calib_scores(run), ALPHA, RATIO, DELTA), run)
     config.ARTIFACTS_DIR = art
     registry.reload()
     yield art
@@ -87,7 +90,7 @@ def test_models_lists_only_banks_with_a_matching_tau():
     models = client.get("/models").json()
     assert [m["model_id"] for m in models] == [MODEL.replace("m100", "m10"), MODEL]
     m = models[1]
-    assert m["alpha"] == ALPHA and m["delta"] == DELTA and m["review_band"] is None
+    assert m["alpha"] == ALPHA and m["delta"] == DELTA
     assert (
         m["tau"]
         == json.loads(
@@ -214,3 +217,19 @@ def test_results_reads_csv_tables(tmp_path, monkeypatch):
 def test_results_empty_without_tables(tmp_path, monkeypatch):
     monkeypatch.setattr(config, "ARTIFACTS_DIR", tmp_path)
     assert client.get("/results").json() == []
+
+
+def test_models_carry_the_review_band_when_fitted():
+    by_id = {m["model_id"]: m for m in client.get("/models").json()}
+    band = by_id[MODEL]["review_band"]
+    assert band["tau_low"] <= by_id[MODEL]["tau"] <= band["tau_high"]
+    assert by_id[MODEL.replace("m100", "m10")]["review_band"] is None
+
+
+def test_score_inside_the_band_is_review(monkeypatch):
+    score = _post(_png(seed=7)).json()["score"]
+    meta = registry.get(MODEL).meta
+    band = ReviewBand(tau_low=score - 0.01, tau_high=score + 0.01)
+    monkeypatch.setattr(meta, "review_band", band)
+    body = _post(_png(seed=7)).json()
+    assert body["verdict"] == "review" and body["review_band"] == band.model_dump()

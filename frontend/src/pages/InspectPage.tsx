@@ -276,14 +276,26 @@ export default function InspectPage() {
           </div>
           {result && phase === "done" && (
             <div className="verdict-block" ref={verdictRef}>
-              <VerdictBadge verdict={verdict!} />
+              <VerdictBadge verdict={verdict!} band={band} />
               <dl className="stats">
                 <dt>Score</dt>
                 <dd>{result.score.toFixed(3)}</dd>
                 <dt>Calibrated τ</dt>
                 <dd>{result.tau.toFixed(3)}</dd>
                 <dt>Rule</dt>
-                <dd>defect if score &gt; τ</dd>
+                {band ? (
+                  <dd>good if score ≤ τ low, defect if &gt; τ high, review between</dd>
+                ) : (
+                  <dd>defect if score &gt; τ</dd>
+                )}
+                {band && (
+                  <>
+                    <dt>Review band</dt>
+                    <dd>
+                      {band.tau_low.toFixed(3)} – {band.tau_high.toFixed(3)}
+                    </dd>
+                  </>
+                )}
                 <dt>Latency</dt>
                 <dd>{result.latency_ms.toFixed(1)} ms</dd>
               </dl>
@@ -293,6 +305,7 @@ export default function InspectPage() {
                 score={result.score}
                 range={result.heatmap_range}
                 alpha={model?.alpha ?? null}
+                band={band}
                 onChange={setTau}
               />
               <div className="legend" aria-label={`Heatmap scale from ${result.heatmap_range[0]} to ${result.heatmap_range[1]}`}>
