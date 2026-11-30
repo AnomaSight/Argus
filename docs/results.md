@@ -85,6 +85,61 @@ Source: Deng, arXiv:2608.15090, Table 2, PatchCore rows (three seeds; alarm reca
 
    **What this means for the study.** The study's question is relative: does shrinking memory change FPR and recall against `m100` under one fixed pipeline (A3.3)? A pipeline that separates ISP-AD better than Deng's does not bias that comparison, and FPR, the calibrated quantity, matches Deng. Our absolute AUROC and recall on ISP-AD are not Deng's, and are reported as ours.
 
+## ISP-AD memory sweep runs (A3.3) — costs and structure only
+
+**What exists.** All 36 ISP-AD score folders: LSM_2, LSM_1 and ASM × `m100`, `m10`, `m1`, `aso` × seeds 20260801–03, on the C1 splits of A3.2. The `m100` folders are A3.2's (commit `3de4297`), unchanged; the other 27 were scored by `argus run configs/experiments/memory_sweep.yaml --dataset isp_ad --stages scores` on MPS from `main` `e6eef84`, from banks built in A3.2 (greedy on CPU). Every folder passes `argus check-scores`, and the detector equals the file on all 150 calib rows of every (modality, seed). **No FPR, recall or AUROC is reported here; those come in A3.4.**
+
+**Costs** (`argus run-summary --dataset isp_ad`, from `run.json` only):
+
+| Category | Setting | Seeds | Coreset size per seed | Mean size | Fraction mean (min–max) | Bank MB | ms/image mean (min–max) | Setup s | Rows | Device | Commit |
+|---|---|---|---|---|---|---|---|---|---|---|---|
+| ASM | m100 | 3 | 307,200 / 307,200 / 307,200 | 307,200 | 1.0000 | 1,200.00 | 607.2 (603.5–613.6) | 0.00 | 424 | mps | 3de4297 |
+| ASM | m10 | 3 | 30,720 / 30,720 / 30,720 | 30,720 | 0.1000 | 120.00 | 88.1 (87.0–89.2) | 83.52 | 424 | mps | e6eef84 |
+| ASM | m1 | 3 | 3,072 / 3,072 / 3,072 | 3,072 | 0.0100 | 12.00 | 49.3 (49.2–49.4) | 8.75 | 424 | mps | e6eef84 |
+| ASM | aso | 3 | 2,823 / 2,443 / 2,476 | 2,581 | 0.0084 (0.0080–0.0092) | 10.08 | 49.5 (49.2–49.8) | 7.42 | 424 | mps | e6eef84 |
+| LSM_1 | m100 | 3 | 307,200 / 307,200 / 307,200 | 307,200 | 1.0000 | 1,200.00 | 576.5 (553.8–595.4) | 0.00 | 445 | mps | 3de4297 |
+| LSM_1 | m10 | 3 | 30,720 / 30,720 / 30,720 | 30,720 | 0.1000 | 120.00 | 82.6 (80.3–86.6) | 84.26 | 445 | mps | e6eef84 |
+| LSM_1 | m1 | 3 | 3,072 / 3,072 / 3,072 | 3,072 | 0.0100 | 12.00 | 48.9 (47.5–49.6) | 8.97 | 445 | mps | e6eef84 |
+| LSM_1 | aso | 3 | 3,206 / 3,012 / 3,203 | 3,140 | 0.0102 (0.0098–0.0104) | 12.27 | 49.2 (48.2–51.1) | 9.16 | 445 | mps | e6eef84 |
+| LSM_2 | m100 | 3 | 307,200 / 307,200 / 307,200 | 307,200 | 1.0000 | 1,200.00 | 506.1 (450.2–547.5) | 0.00 | 446 | mps | 3de4297 |
+| LSM_2 | m10 | 3 | 30,720 / 30,720 / 30,720 | 30,720 | 0.1000 | 120.00 | 77.3 (75.0–78.5) | 85.35 | 446 | mps | e6eef84 |
+| LSM_2 | m1 | 3 | 3,072 / 3,072 / 3,072 | 3,072 | 0.0100 | 12.00 | 47.0 (46.7–47.3) | 8.94 | 446 | mps | e6eef84 |
+| LSM_2 | aso | 3 | 2,646 / 3,118 / 2,949 | 2,904 | 0.0095 (0.0086–0.0101) | 11.35 | 47.2 (46.1–48.0) | 8.48 | 446 | mps | e6eef84 |
+
+Bank MB is float32 as held for search (half that on disk, float16). `Setup s` is greedy selection time to reach the bank's size, on CPU; 0 for `m100`. `ms/image` is MPS, batch size 1. The `m100` timings come from one sitting with the Mac awake on mains power (A3.2) and rise through it (450 → 614 ms), so read them as about ±15%.
+
+**ASO's size** (k*, from the banks; N = 307,200 patches per bank, m1 = 3,072):
+
+| Modality | Seed 01 | Seed 02 | Seed 03 | k*/N |
+|---|---|---|---|---|
+| LSM_2 | 2,646 | 3,118 | 2,949 | 0.86–1.01% |
+| LSM_1 | 3,206 | 3,012 | 3,203 | 0.98–1.04% |
+| ASM | 2,823 | 2,443 | 2,476 | 0.80–0.92% |
+
+**Nesting** (`argus check-nesting`, both datasets). `m10`, `m1` and `aso` are prefixes of one greedy order and `m100` holds every patch, so with exact search a smaller bank can never give a lower score. Per image the chain `m100 ≤ m10 ≤ big ≤ small` (big and small are m1 and aso by size) is checked with exact comparisons; only `image_id` and `score` are read.
+
+| Category | Seed | Images | m100 / m10 / m1 / aso | Order | Violations | Identical scores per pair |
+|---|---|---|---|---|---|---|
+| ASM | 20260801 | 424 | 307,200 / 30,720 / 3,072 / 2,823 | m100 ≤ m10 ≤ m1 ≤ aso | 0 / 0 / 0 | 19.6% / 1.9% / 65.8% |
+| ASM | 20260802 | 424 | 307,200 / 30,720 / 3,072 / 2,443 | m100 ≤ m10 ≤ m1 ≤ aso | 0 / 0 / 0 | 22.2% / 1.9% / 38.2% |
+| ASM | 20260803 | 424 | 307,200 / 30,720 / 3,072 / 2,476 | m100 ≤ m10 ≤ m1 ≤ aso | 0 / 0 / 0 | 17.9% / 2.6% / 40.3% |
+| LSM_1 | 20260801 | 445 | 307,200 / 30,720 / 3,072 / 3,206 | m100 ≤ m10 ≤ aso ≤ m1 | 0 / 0 / 0 | 15.3% / 0.9% / 80.7% |
+| LSM_1 | 20260802 | 445 | 307,200 / 30,720 / 3,072 / 3,012 | m100 ≤ m10 ≤ m1 ≤ aso | 0 / 0 / 0 | 20.0% / 0.7% / 87.4% |
+| LSM_1 | 20260803 | 445 | 307,200 / 30,720 / 3,072 / 3,203 | m100 ≤ m10 ≤ aso ≤ m1 | 0 / 0 / 0 | 12.6% / 1.1% / 79.6% |
+| LSM_2 | 20260801 | 446 | 307,200 / 30,720 / 3,072 / 2,646 | m100 ≤ m10 ≤ m1 ≤ aso | 0 / 0 / 0 | 24.9% / 1.1% / 57.6% |
+| LSM_2 | 20260802 | 446 | 307,200 / 30,720 / 3,072 / 3,118 | m100 ≤ m10 ≤ aso ≤ m1 | 0 / 0 / 0 | 24.7% / 1.8% / 92.8% |
+| LSM_2 | 20260803 | 446 | 307,200 / 30,720 / 3,072 / 2,949 | m100 ≤ m10 ≤ m1 ≤ aso | 0 / 0 / 0 | 20.0% / 1.6% / 81.8% |
+| hazelnut | 20260801 | 301 | 156,800 / 15,680 / 1,568 / 2,501 | m100 ≤ m10 ≤ aso ≤ m1 | 0 / 0 / 0 | 10.3% / 3.0% / 19.6% |
+| hazelnut | 20260802 | 301 | 156,800 / 15,680 / 1,568 / 2,267 | m100 ≤ m10 ≤ aso ≤ m1 | 0 / 0 / 0 | 7.0% / 2.7% / 24.9% |
+| hazelnut | 20260803 | 301 | 156,800 / 15,680 / 1,568 / 2,319 | m100 ≤ m10 ≤ aso ≤ m1 | 0 / 0 / 0 | 5.0% / 4.0% / 28.9% |
+| screw | 20260801 | 320 | 125,440 / 12,544 / 1,254 / 1,632 | m100 ≤ m10 ≤ aso ≤ m1 | 0 / 0 / 0 | 13.1% / 2.2% / 37.8% |
+| screw | 20260802 | 320 | 125,440 / 12,544 / 1,254 / 1,547 | m100 ≤ m10 ≤ aso ≤ m1 | 0 / 0 / 0 | 16.9% / 1.6% / 40.3% |
+| screw | 20260803 | 320 | 125,440 / 12,544 / 1,254 / 1,608 | m100 ≤ m10 ≤ aso ≤ m1 | 0 / 0 / 0 | 15.0% / 0.6% / 32.2% |
+
+**0 violations on all 15 chains.**
+
+**Reading for A3.4: on ISP-AD, `aso` and `m1` are near-duplicates.** ASO lands at 0.80–1.04% of the bank, within −20% to +4% of m1's 3,072 patches, so the two banks share most of their patches and give identical scores for 38–93% of images (MVTec AD: 20–40%, where ASO picked 1.2–1.6%). Differences between `aso` and `m1` on ISP-AD will therefore be small by construction. That is a finding about ASO's sizing on this data, not a bug.
+
 ## Stress tests (P4.1) — draft, no real runs yet
 
 **Question.** A threshold τ fitted on clean calibration images promises FPR ≤ α with 95% confidence, as long as new good images come from the same conditions. Factory conditions drift. How much drift does the promise survive, and do smaller memory banks lose it sooner?
