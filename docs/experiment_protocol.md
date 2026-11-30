@@ -127,6 +127,23 @@ The memory setting is the only thing that changes within a dataset. Four setting
   - Heatmap: patch scores upsampled bilinearly to input size, then Gaussian smoothing with σ = 4.
   - Support images: the C1 `support` role. The paper-comparison baseline on the full training set (A2.7) is a separate sanity check and is not part of the study.
 
+### ASO early stopping (A4.3, optional side study)
+
+ASO needs d(k) up to k₁₀ before it knows k\*, so its real setup cost is greedy to k₁₀ (`aso_search_s`), not the time to reach k\* (`setup_s`). This side study stops greedy as soon as the running curve proves that k\* is already behind it. The rule was fixed before any FPR, recall or AUROC of an early-stopped bank was computed (`argus.memory.aso.CertifiedStop` and `aso_early_stop`).
+
+- **The rule (no free parameter):**
+  1. Run greedy as usual. At each step k ≥ 2, update U(k) = min over j ≤ k of √(k̃(j)² + (d(j) / d_first)²), with k̃ = (k − 1) / (k₁₀ − 1) from the known k₁₀ = int(0.1 N) and d_first = d(2).
+  2. **Stop at the first k with U(k) ≤ k̃(k).** If there is none before k₁₀, run to k₁₀; full ASO is then the special case.
+  3. **Estimate d₁₀:** fit log d(k) = a + b·log k by least squares over k ∈ [⌊k_stop / 2⌋, k_stop]; d̂₁₀ = min(exp(a + b·log k₁₀), d(k_stop)), which must be > 0.
+  4. **k\*_es** = the min-max argmin over 1 ≤ k ≤ k_stop with d(k₁₀) replaced by d̂₁₀ (ties to the smaller k, R(1) = ∞).
+- **Why the stop is certified:** d̃ under min-max decreases in the unknown d₁₀ ∈ [0, d(k)], so d(j) / d_first bounds it from above and U(k) bounds the true minimum of R over 1..k from above. Every later j has R(j) ≥ k̃(j) > k̃(k). So at k_stop, full ASO's k\* ≤ k_stop, and the selection order up to it is known. The issue's relative-slope threshold is not used: it has a free threshold and window to tune, and it says nothing about where k\* lies.
+- **The study's `aso` setting is unchanged.** Early stopping is not a fifth setting: no bank is rebuilt, and `bank.py`, the pipeline and the main tables do not change.
+- **The comparison** (`scripts/aso_early_stop.py`), per (dataset, category, seed):
+  - **Curves and costs,** from the recorded `greedy.npz` (a stopped run is a prefix of the recorded one): k\*, k_stop, k\*_es, d̂₁₀ / d₁₀, and setup time s(k\*), s(k_stop) and s(k₁₀) = `aso_search_s` from the recorded CPU seconds. One run per dataset is re-run live on the CPU with the stop, and its order and d must equal the recorded prefix.
+  - **The early-stopped bank** is `m10`'s first k\*_es patches (`m10` is stored in selection order), scored on the run's non-support rows with the study's scoring. Where k\*_es = k\*, it is the `aso` bank, and its metrics are identical by construction.
+  - **Image level only,** for every target the run supports: τ from `calib` scores only (`fit_threshold`), then FPR on `label = 0` rows of `eval_normal` and `test`, recall on `label = 1` rows of `test`, point recall on ISP-AD, and image AUROC on the same rows. No pixel metrics. Kept out of the main tables, like rule 6's baseline.
+  - **Reading:** full ASO is recomputed on the same code path and must equal `argus report`'s `aso` rows. Per category: the paired per-seed Δ (early stop − full ASO) as mean (min–max); a metric **moves** when the per-seed ranges do not overlap (the A3.4 reading rule); AUROC is flat when |mean Δ| ≤ 0.01; anything else is not resolved.
+
 ## Calibration
 
 - **Rule (C4):** Wilks' one-sided distribution-free tolerance threshold, as in Deng. τ is the k-th smallest of the m calibration scores, with k the smallest rank for which P(Binomial(m, 1 − α) ≤ k − 1) ≥ 1 − δ. If calibration and new good images come from the same conditions, then with probability at least 1 − δ the true FPR of the rule is at most α.
@@ -156,6 +173,16 @@ All metrics are computed per run (setting × seed) at each target by `argus repo
 - The FPR and recall intervals shown are the **envelope** of the per-seed Wilson intervals (lowest lower bound, highest upper bound). Counts are not pooled across seeds, because every seed shares the same `test` images.
 - Every per-seed number is published too (`*_seeds.csv`), so no result exists only as an average.
 - A setting **meets** a target when its mean FPR is ≤ α. It **clearly breaks** the target when even the lowest per-seed Wilson lower bound is above α, so every seed's interval lies above the target. On MVTec AD the intervals are about 8–9 points wide (see "Precision limit"), so a difference between settings smaller than that is reported as not resolved, not as a finding.
+- **Pooled over ISP-AD modalities (A3.4).** "Pooled" means the three modalities taken as one inspection system, each modality keeping its own τ.
+  - **FPR, recall and point recall: pooled counts, per seed.** For each seed, false positives, flagged defects and flagged point defects are summed over the modalities, and so are the normals, defects and point defects (600, 265 and 120). The rate and its 95% Wilson interval come from those sums. Seeds are then aggregated as above: mean with min–max, and the Wilson envelope. Counts are pooled across modalities (different images), never across seeds.
+  - **Image AUROC, pixel AUROC and PRO: the mean of the three modalities' values, per seed** (macro), then aggregated over seeds. Scores from different banks are on different scales, so no AUROC is computed over a mixed pool.
+  - **Costs:** the mean over modalities. "Meets" and "clearly breaks" apply to pooled rows exactly as to any other row.
+- **Reading a memory effect (A3.4).** For each row (a modality or pooled, at one target), each setting is compared with `m100`, and `aso` is also compared with `m1` (automatic against fixed 1%).
+  - **Paired per-seed difference:** Δ_s = metric(setting, seed s) − metric(reference, seed s), for FPR, recall, point recall and image AUROC; reported as the mean Δ with its (min–max) over seeds. The banks of one seed share its split, so the differences are paired.
+  - **A metric moves** when the setting's per-seed min–max range and the reference's do **not overlap**, strictly; touching ranges overlap. With three seeds this implies all three Δ_s have the same sign.
+  - **AUROC is flat** when |mean Δ image AUROC| ≤ 0.01 (the 1-point band of A2.7).
+  - **Hidden cost:** AUROC is flat while FPR, recall or point recall moves. These rows are marked.
+  - Everything else is **not resolved**. A move of FPR that still meets the target is reported as a move that meets it, not as a break.
 
 ## Fair-test rules
 
@@ -176,13 +203,66 @@ All metrics are computed per run (setting × seed) at each target by `argus repo
 
 ## Review zone (A4.1)
 
-A three-way decision (good, review, defect) with a band around τ, fitted on calibration scores only. Its band rule is written here by A4.1 before any test result is looked at, and rule 4 above applies to it.
+A three-way decision (good, review, defect) with a band around τ, fitted on calibration scores only (`argus.calibration.review_zone`, rule `wilks-low-mirror-high-v1`). The rule below was written by A4.1 before any evaluation or test score of a study run was read.
+
+- **The rule:** for one run, a target α with its τ = `fit_threshold(calib, α, δ)` (rank k, see "Calibration") and a width ratio r ≥ 1:
+  - `tau_low` = the Wilks threshold at the looser target r·α on the same `calib` scores and δ: `tau_low = s(k_low)`, with k_low = `wilks_rank(m, r·α, δ)`.
+  - `tau_high = tau + (tau − tau_low)`: the lower edge mirrored about τ.
+  - **Verdict (C5):** `good` if `score ≤ tau_low`, `defect` if `score > tau_high`, otherwise `review`. Strict comparisons, as in C4. At r = 1 both edges equal τ, which is the two-way rule `score > tau`.
+- **What it guarantees,** under the same assumption as τ (calibration and new good images are independent draws from the same conditions):
+  - **G1:** good images sent straight to `defect` (`score > tau_high`) are at most **α** of good images, with probability ≥ 1 − δ. `tau_high ≥ tau`, so the edge inherits τ's guarantee.
+  - **G2:** good images not auto-accepted (`score > tau_low`: `review` or `defect`) are at most **r·α**, with probability ≥ 1 − δ. This bounds the review load from good images.
+  - Each holds at 95%; both together at ≥ 90% (union bound).
+  - **No guarantee on defects.** Calibration holds no defects; how many misses and false alarms the band catches is what A4.2 measures.
+- **Why this rule:**
+  - **The lower edge is where a guarantee is possible.** τ sits at rank 96–150, so 95–149 calibration scores lie below it; k_low lands at ranks 78–150 (table below).
+  - **The upper edge cannot be guaranteed by ranks at these m.** Above τ there are only 0–8 calibration scores (m − k). A stricter Wilks target α/r falls below `min_alpha(m)` (0.0295 at m = 100, 0.0198 at m = 150), so no rank supports it, in 6 of the 15 (m, α, r) cells with r ∈ {1.5, 2, 3}, and at every r for α = 2%; elsewhere it lands at most 4 ranks below the largest calibration score (rank m − 4 to m). Rank offsets above τ hit the same wall. Mirroring keeps a real band above τ, where false alarms sit, without claiming anything the data cannot support, and keeps G1.
+  - **Calibration-only and scale-free.** Both edges move with any positive affine rescaling of the scores (`a·s + b`, a > 0), which matters because the memory settings change the score scale. It also matches the frontend, which shifts both edges by the same amount when the τ slider moves.
+  - **Rejected:** a stricter Wilks target or rank offsets for the upper edge (degenerate, above); fixed score offsets (not scale-free); anything fitted on defects or on evaluation rows (rule 4; calibration has no defects).
+- **Grid** (`configs/experiments/review_zone.yaml`): r ∈ {1, 1.5, 2, 3}, at every target of `fpr_targets.yaml` and δ = 0.05. r = 1 is the no-band row. `demo_ratio = 2` is the band the demo serves (P4.4); it is fixed here and not chosen from A4.2's results.
+  - `ratio < 1` or `ratio·α ≥ 1` raises `ValueError`. A (run, α) that τ cannot support (α = 2% on MVTec AD) raises `CalibrationSizeError` and is skipped with a warning, as for τ.
+  - **Degenerate cells are reported, not patched.** At m = 150, α = 2%, r = 1.5, k_low = 150 equals τ's rank, so the band is empty.
+- **Ranks** (`wilks_rank`, δ = 0.05): τ's rank k → k_low at r = 1.5, 2, 3.
+
+  | m | α | k | k_low, r = 1.5 | r = 2 | r = 3 |
+  |---|---|---|---|---|---|
+  | 100 (MVTec AD) | 0.10 | 96 | 92 | 87 | 78 |
+  | 100 | 0.05 | 99 | 98 | 96 | 92 |
+  | 150 (ISP-AD) | 0.10 | 142 | 135 | 129 | 115 |
+  | 150 | 0.05 | 148 | 145 | 142 | 135 |
+  | 150 | 0.02 | 150 | 150 (empty band) | 149 | 146 |
+
+- **Files:** `argus review-zone` fits every run × target × ratio from `calib` rows only and saves `thresholds/review_alpha{α:g}_delta{δ:g}_r{r:g}.json` (C4). A4.2 calls `load_review_zone` before it reads any evaluation row (rule 2); it refuses stale files, another rule, and a τ that disagrees with the run's C4 threshold file.
+- **A4.2's measures** (`band_outcome`), fixed here so nothing about how the band is judged is chosen after results exist:
+  - **Rows:** normals are every `label = 0` row in `eval_normal` and `test` (the FPR rows); defects are every `label = 1` row in `test` (the recall rows). On ISP-AD the point-defect subset is reported too, as for recall.
+  - **Errors at τ:** a false alarm is a normal with `score > tau` (fp); a miss is a defect with `score ≤ tau` (fn).
+  - **Counts:** `fp_caught` (normals with `tau < score ≤ tau_high`), `fn_caught` (defects with `tau_low < score ≤ tau`), `normals_reviewed` and `defects_reviewed` (rows in the band), `fp_left` (normals > `tau_high`), `fn_left` (defects ≤ `tau_low`). Always `fp = fp_caught + fp_left` and `fn = fn_caught + fn_left`.
+  - **Rates:** false alarms caught `fp_caught / fp`, misses caught `fn_caught / fn`, errors caught `(fp_caught + fn_caught) / (fp + fn)` (each NaN when its denominator is 0); normal and defect review rates; remaining FPR `fp_left / n_normal` and remaining miss rate `fn_left / n_defect`. Every rate over a whole group (normals or defects) has a 95% Wilson interval.
+  - **Review load is reported per group as the headline,** because it does not depend on prevalence. The evaluation sets are 27–54% defects (hazelnut 70 of 201, screw 119 of 220, ISP-AD 74–96 of 274–296; table above), far more than a production line. A pooled share of all items reviewed is reported only beside it, labelled with the split's defect share.
+  - **Over seeds:** mean with min–max, and the envelope of the per-seed Wilson intervals, as in "Aggregation over seeds".
+- **Rule 4 applies:** the ratios, the mirroring and `demo_ratio` are fixed here and not changed after any result.
+- **A4.2's analysis**, fixed before any band outcome on a real evaluation row was computed:
+  - **The lock:** every run's review-zone file is loaded (`load_review_zone`) before any of its evaluation rows is read; `calib` rows are never read by the study.
+  - **Rates over errors** (false alarms caught, misses caught, errors caught, and the point-defect version) are undefined for a seed with no such error. Their mean (min–max) is over the seeds where they are defined, and the number of those seeds is reported beside it. Counts are never summed across seeds.
+  - **Pooled rows,** as in "Pooled over ISP-AD modalities (A3.4)": per seed, every band count is summed over the categories, each with its own zone; rates and Wilson intervals come from the sums; then seeds are aggregated as usual. They are computed for both datasets.
+  - **Empirical check of the guarantees,** per row: **G1** meets when the mean remaining FPR (normals above `tau_high`) is ≤ α and clearly breaks when the lowest per-seed Wilson lower bound is above α; **G2** the same for the share of normals not auto-accepted (above `tau_low`, that is reviewed plus `fp_left`) against r·α. A break is reported as a finding.
+  - **Memory comparison at a fixed r ≥ 1.5:** each setting against `m100`, and `aso` against `m1`, on misses caught, the normal review rate and the remaining miss rate; paired per-seed Δ as mean (min–max), and a **move** when the per-seed ranges do not overlap (the A3.4 reading rule).
+  - **Operator illustration at a defect share p = 1%,** labelled illustrative: per 1,000 items, sent to review = 1000·((1 − p)·normal review rate + p·defect review rate); defects rescued = 1000·p·`fn_caught`/defects; false alarms avoided = 1000·(1 − p)·`fp_caught`/normals; defects still auto-accepted = 1000·p·remaining miss rate, all from the per-group mean rates. It converts the prevalence-free rates into an operator's view and is not a separate result.
+  - **No best width is chosen** (rule 4): the trade-off is reported for every r, and `demo_ratio` stays 2.
 
 ## Change log
 
 **First score file: 2026-11-29, A2.8 (#29).** `argus run` at `main` `b2cc7bd3e2c38afa1b53f31844efe9c9ec59cd3d` wrote `scores/mvtec_ad/hazelnut/{m100,m10,m1,aso}/seed20260801`. Everything above was fixed before it (rule 1). Any later change is logged below with its date and reason. The review-zone band rule (A4.1) is still to be written, before any test result is looked at.
 
-Changes to this protocol after the first score file exists. None yet.
+**Review-zone band rule: 2026-11-30, A4.1 (#43).** Written at `main` `364ea25f4ee0590aa4bdf2cd81e9ad6811d7516f`. No FPR, recall, AUROC or other metric of the study's score files had been read, and no `eval_normal` or `test` score had been looked at. A2.8 and A3.1 checked structure only: `argus report` was run on temporary copies of the run folders, which were deleted afterwards. Only file layout and ranges were checked (for example that every metric cell is finite and in [0, 1], and min ≤ mean ≤ max), and no metric value was printed or read. A2.7's paper-comparison baseline (rule 6) reported image and pixel AUROC on MVTec AD's test images from separate full-training-set banks. No score distribution near any τ was examined, and the rule above was not derived from it.
+
+Changes to this protocol after the first score file exists.
+
+**ISP-AD pooled rows and the memory-effect reading rule: 2026-12-01, A3.4 (#38).** Added "Pooled over ISP-AD modalities (A3.4)" and "Reading a memory effect (A3.4)" under "Aggregation over seeds". Both were written before any ISP-AD `m10`, `m1` or `aso` metric was computed; those score folders (A3.3) had been checked for structure only (schema, detector against file, nesting). What had already been seen: the ISP-AD `m100` results at α = 0.1 (A3.2, `docs/results.md`); A3.2's `argus report` also computed `m100` tables at α = 0.05 and 0.02 (2026-11-30, 23:07), which no one is known to have read: their contents were never printed, they were not in any handoff tar or on Drive, the files record no access after they were written, and none of Pratyush's pushed work quotes an ISP-AD result (his key-numbers draft lists ISP-AD as pending). Arvind delegated this answer to the record above; Pratyush is asked to confirm it in the A3.4 PR. The reading rule follows the non-overlap criterion that P3.1 (#114) applied to MVTec AD after seeing its tables; it is fixed here for ISP-AD before its memory-sweep tables exist.
+
+**Review-zone study analysis rules: 2026-12-01, A4.2 (#44).** Added "A4.2's analysis" under "Review zone (A4.1)": the lock, undefined error rates and their seed counts, pooled band rows, the empirical G1/G2 check, the memory comparison at fixed r, and the 1% operator illustration. They were written before any band outcome on a real evaluation row was computed; no review-zone file existed on a real run on Arvind's machine. The band rule, the grid (r ∈ {1, 1.5, 2, 3}, `demo_ratio` 2) and the measures themselves date from A4.1 (#111). What had already been seen: FPR and recall at τ for every run (P3.1 for MVTec AD, A3.4 for ISP-AD), so the two-way rule's false-alarm and miss counts were known in aggregate; and the demo (P4.4) shows `review` verdicts for single uploaded images with the r = 2 band. Whether anyone looked at demo verdicts beyond single images was not checked; Arvind delegated the answer, and this entry states only what is known.
+
+**ASO early-stopping rule: 2026-12-01, A4.3 (#45, optional side study).** Added "ASO early stopping (A4.3, optional side study)" under "Memory settings". The rule and its fit window were chosen on the 15 support-set greedy curves only (`greedy.npz`: d(k) and seconds, no score). Using d(k_stop) itself as the end point gave k\* 8–18% too small on every curve, so d₁₀ is extrapolated. The fit window [⌊k_stop / 2⌋, k_stop] was chosen over [⌊3k_stop / 4⌋, k_stop] after comparing both on these curves: the ¾ window missed screw seed 01's k\* by −7%, and the ½ window matches it. Both were written before any FPR, recall or AUROC of an early-stopped bank was computed. What had already been seen: every metric of the study's `aso` setting (P3.1, A3.4, A4.2); that k\*_es equals k\* in 11 of the 15 runs, so those runs' metrics were known in advance, being the `aso` rows; and a check that a prefix-sliced `m10` bank reproduces hazelnut seed 01's `aso` and `m1` score files bit for bit, which compared scores with files and computed no metric.
 
 Before the first score file:
 

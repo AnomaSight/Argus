@@ -31,7 +31,13 @@ ORDER = ["m100", "m10", "m1", "aso"]
 LABELS = {"m100": "100%", "m10": "10%", "m1": "1%", "aso": "ASO"}
 COLOURS = {"m100": "#1f4e79", "m10": "#2e86c1", "m1": "#e67e22", "aso": "#27ae60"}
 plt.rcParams.update(
-    {"figure.dpi": 150, "font.size": 9, "axes.spines.top": False, "axes.spines.right": False}
+    {
+        "figure.dpi": 150,
+        "font.size": 9,
+        "axes.spines.top": False,
+        "axes.spines.right": False,
+        "svg.hashsalt": "argus",
+    }  # stable SVG ids: reruns give identical files
 )
 
 
@@ -69,6 +75,10 @@ def memory_figure(csv: Path, out: Path) -> list[Path]:
         if m == "fpr":
             ax.axhline(alpha, ls="--", color="#c0392b", lw=1, label=f"target {alpha:g}")
             ax.legend(frameon=False)
+    # Recall and AUROC on one scale, so a flat AUROC next to a moving recall reads as such.
+    lo = min(df.recall_min.min(), df.image_auroc_min.min())
+    for ax in axes[1:]:
+        ax.set_ylim(max(0.0, lo - 0.05), 1.01)
     fig.suptitle(f"{dataset} / {category}: calibrated at FPR {alpha:g} (mean, seed min-max)")
     return _save(fig, out, f"memory_{dataset}_{category}_alpha{alpha:g}")
 

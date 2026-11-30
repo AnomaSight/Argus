@@ -38,7 +38,14 @@ SCORES_SCHEMA = pa.schema(
 
 
 def _manifest_rows(
-    dataset, category, n_support, n_calib, n_eval_normal, n_test_good, n_test_defect
+    dataset,
+    category,
+    n_support,
+    n_calib,
+    n_eval_normal,
+    n_test_good,
+    n_test_defect,
+    defect_types=DEFECT_TYPES,
 ):
     base = f"{dataset}/{category}"
     rows = []
@@ -49,7 +56,7 @@ def _manifest_rows(
     for i in range(n_test_good):
         rows.append((f"{base}/test/good/{i:03d}", "test", 0, "good", ""))
     for i in range(n_test_defect):
-        t = DEFECT_TYPES[i % len(DEFECT_TYPES)]
+        t = defect_types[i % len(defect_types)]
         rows.append(
             (f"{base}/test/{t}/{i:03d}", "test", 1, t, f"{base}/ground_truth/{t}/{i:03d}_mask.png")
         )
@@ -103,6 +110,7 @@ def write_fake_run(
     data_dir: str | Path | None = None,
     stress: tuple[str, int] | None = None,
     drift: float = 0.0,
+    defect_types: tuple[str, ...] = DEFECT_TYPES,
 ) -> Path:
     """Write splits/... and scores/... under `artifacts`; return the run folder.
 
@@ -111,7 +119,9 @@ def write_fake_run(
 
     With `stress=(perturbation, severity)`, write the C2 stress folder instead
     (scores_stress/{perturbation}/{severity}/..., no calib rows): the same images and draws
-    as the clean run with the same arguments, every score raised by `drift` spreads."""
+    as the clean run with the same arguments, every score raised by `drift` spreads.
+
+    `defect_types` cycles over the defect rows (ISP-like runs pass ("points", "area"))."""
     if setting not in SETTING_SHIFT:
         raise ValueError(f"setting must be one of {sorted(SETTING_SHIFT)}, got {setting!r}")
     if data_dir is not None and tuple(input_size) != (224, 224):
@@ -119,7 +129,14 @@ def write_fake_run(
     artifacts = Path(artifacts)
     rng = np.random.default_rng([seed, list(SETTING_SHIFT).index(setting)])
     rows = _manifest_rows(
-        dataset, category, n_support, n_calib, n_eval_normal, n_test_good, n_test_defect
+        dataset,
+        category,
+        n_support,
+        n_calib,
+        n_eval_normal,
+        n_test_good,
+        n_test_defect,
+        tuple(defect_types),
     )
 
     manifest_rel = f"splits/{dataset}/{category}/seed{seed}.csv"
