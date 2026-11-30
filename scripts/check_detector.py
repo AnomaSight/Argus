@@ -208,7 +208,12 @@ def main(argv=None) -> None:
         out["vs_file"] = {}
         print(f"against the score files under {args.scores_dir} (calib rows, batch_size 8):")
         for s, det in dets.items():
-            v = out["vs_file"][s] = against_file(det, run_dir_for(args.scores_dir, det.info))
+            run_dir = run_dir_for(args.scores_dir, det.info)
+            if not (run_dir / "run.json").is_file():  # e.g. ISP-AD before A3.3 scores m10-aso
+                out["vs_file"][s] = None
+                print(f"  {s:5s} no score folder at {run_dir}; not compared")
+                continue
+            v = out["vs_file"][s] = against_file(det, run_dir)
             ok = v["config_hash_match"] and v["score_pass"] and v["heatmap_pass"]
             failed |= not ok
             print(
@@ -220,6 +225,9 @@ def main(argv=None) -> None:
                 f"config_hash {'match' if v['config_hash_match'] else 'MISMATCH'} | file "
                 f"written on {v['device']}"
             )
+        if not any(out["vs_file"].values()):
+            print(f"FAIL: no score folder for any setting under {args.scores_dir}")
+            failed = True
     if args.json:
         args.json.parent.mkdir(parents=True, exist_ok=True)
         args.json.write_text(json.dumps(out, indent=2, default=str) + "\n")
