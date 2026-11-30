@@ -142,7 +142,8 @@ compared with the memory bank, and the patches come back as a heatmap. The verdi
   which also loads the backbone, and under 0.5 s for each one after), and answers later
   requests in 0.1–0.2 s on a laptop.
 
-**Results.** Every table under `artifacts/results/` (memory sweep, stress, spatial lift), sortable,
+**Results.** Every table under `artifacts/results/`, picked by topic (memory sweep, stress tests,
+review zone, spatial lift, real-world photos), sortable,
 with seed ranges folded into one cell and FPR cells marked where they exceed the target or
 clearly break it.
 
@@ -156,3 +157,5 @@ clearly break it.
 - `docs/figures/demo_review.jpg`: a screw with a scratched neck after moving τ to 1.635: its score
   (1.643) now falls inside the shifted review band, so the answer is Review, send to a person,
   and the note says the false-positive promise no longer holds away from the calibrated τ.
+- `docs/figures/demo_results.jpg`: the Results page, one topic at a time (memory sweep shown),
+  each cell the mean over seeds with the seed range and the Wilson interval underneath.
