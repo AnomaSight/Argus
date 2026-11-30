@@ -380,6 +380,8 @@ select {
   transition: background-color 160ms ease, color 160ms ease;
 }
 .toggle button[aria-pressed="true"] { background: var(--ink); color: #111; }
+.toggle.topics { margin: 28px 0 8px; flex-wrap: wrap; width: fit-content; max-width: 100%; border-radius: 22px; }
+.toggle button:not([aria-pressed="true"]):hover { color: var(--ink); }
 .need { width: auto; min-width: 300px; }
 .need th { font-family: var(--mono); font-size: 12px; }
 .need th, .need td { padding-right: 44px; }
