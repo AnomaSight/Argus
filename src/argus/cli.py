@@ -1,7 +1,7 @@
 """The ``argus`` command. Each task adds its own subcommand; A1.2 adds ``splits``; P1.5 adds
 ``fake-scores``; P2.3 adds ``check-scores``; P2.2 adds ``report``; A1.4 adds ``features``;
 A2.3 adds ``banks``; A2.6 adds ``run``; A2.7 adds ``baseline-report``; A3.1 adds
-``run-summary``; A4.1 adds ``review-zone``.
+``run-summary``; A4.1 adds ``review-zone``; A3.2 adds ``deng-report``.
 
 argus splits --dataset {mvtec_ad,isp_ad} [--category NAME ...] [--seeds N ...]
              [--data-dir DIR] [--out-dir DIR] [--force] [--check]
@@ -15,6 +15,7 @@ argus baseline-report --dataset mvtec_ad [--category NAME ...] [--artifacts DIR]
 argus run-summary --dataset {mvtec_ad,isp_ad} [--category NAME ...] [--scores-dir DIR] [--out MD]
 argus review-zone --dataset D --category C [--alpha A ...] [--ratio R ...] [--delta D]
                   [--artifacts DIR]
+argus deng-report --dataset isp_ad [--category MODALITY ...] [--artifacts DIR]
 """
 
 from __future__ import annotations
@@ -471,6 +472,20 @@ def cmd_review_zone(args) -> int:
     return 0
 
 
+def cmd_deng_report(args) -> int:
+    from argus.evaluation.reproduction import build_deng_report
+
+    artifacts = args.artifacts or config.artifacts_dir()
+    try:
+        path = build_deng_report(artifacts, args.category)
+    except (FileNotFoundError, ValueError) as e:
+        print(f"error: {e}", file=sys.stderr)
+        return 1
+    print(path.with_suffix(".md").read_text())
+    print(_show(path))
+    return 0
+
+
 def build_parser() -> argparse.ArgumentParser:
     ap = argparse.ArgumentParser(prog="argus", description="Argus command line")
     sub = ap.add_subparsers(dest="command", required=True, metavar="COMMAND")
@@ -668,6 +683,12 @@ def build_parser() -> argparse.ArgumentParser:
     rz.add_argument("--delta", type=float, help="default: from fpr_targets.yaml (0.05)")
     rz.add_argument("--artifacts", type=Path, help="default: $ARGUS_ARTIFACTS_DIR")
     rz.set_defaults(func=cmd_review_zone)
+
+    dg = sub.add_parser("deng-report", help="ISP-AD m100 against Deng's Table 2 PatchCore (A3.2)")
+    dg.add_argument("--dataset", required=True, choices=["isp_ad"])
+    dg.add_argument("--category", nargs="+", help="default: LSM_2 LSM_1 ASM")
+    dg.add_argument("--artifacts", type=Path, help="default: $ARGUS_ARTIFACTS_DIR")
+    dg.set_defaults(func=cmd_deng_report)
     return ap
 
 
