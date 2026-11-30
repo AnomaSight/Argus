@@ -29,8 +29,8 @@ export default function ThresholdSlider({ tau, calibrated, score, range, alpha, 
         <label htmlFor="tau">Threshold τ</label>
         <span className="threshold-value">{tau.toFixed(3)}</span>
         {moved && (
-          <button type="button" className="threshold-reset" onClick={() => onChange(calibrated)}>
-            Back to calibrated
+          <button type="button" className="pill threshold-reset" onClick={() => onChange(calibrated)}>
+            Reset to calibrated τ
           </button>
         )}
       </div>
@@ -56,17 +56,20 @@ export default function ThresholdSlider({ tau, calibrated, score, range, alpha, 
         <span className="mark score" style={{ left: at(score) }} title={`score ${score.toFixed(3)}`} />
       </div>
       <div className="threshold-scale" aria-hidden="true">
-        <span>good ←</span>
         <span>
-          <i className="dot calibrated" /> calibrated <i className="dot score" /> this image
-          {band && (
-            <>
-              {" "}
-              <i className="dot band" /> review
-            </>
-          )}
+          <i className="dot calibrated" />
+          calibrated τ
         </span>
-        <span>→ defect</span>
+        <span>
+          <i className="dot score" />
+          this image
+        </span>
+        {band && (
+          <span>
+            <i className="dot band" />
+            review band
+          </span>
+        )}
       </div>
       <p className="threshold-note">
         {moved
