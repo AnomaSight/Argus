@@ -6,7 +6,7 @@ import numpy as np
 import pytest
 import torch
 from fastapi.testclient import TestClient
-from PIL import Image
+from PIL import Image, features
 
 from app import config
 from app.main import app
@@ -154,7 +154,18 @@ def test_same_image_same_score():
 
 
 @pytest.mark.parametrize(
-    "fmt, ctype", [("JPEG", "image/jpeg"), ("BMP", "image/bmp"), ("TIFF", "image/tiff")]
+    "fmt, ctype",
+    [
+        ("JPEG", "image/jpeg"),
+        ("WEBP", "image/webp"),
+        pytest.param(
+            "AVIF",
+            "image/avif",
+            marks=pytest.mark.skipif(not features.check("avif"), reason="no AVIF codec"),
+        ),
+        ("BMP", "image/bmp"),
+        ("TIFF", "image/tiff"),
+    ],
 )
 def test_other_allowed_formats(fmt, ctype):
     assert _post(_png(fmt=fmt), name=f"x.{fmt.lower()}", ctype=ctype).status_code == 200
