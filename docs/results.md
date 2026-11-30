@@ -140,6 +140,263 @@ Bank MB is float32 as held for search (half that on disk, float16). `Setup s` is
 
 **Reading for A3.4: on ISP-AD, `aso` and `m1` are near-duplicates.** ASO lands at 0.80–1.04% of the bank, within −20% to +4% of m1's 3,072 patches, so the two banks share most of their patches and give identical scores for 38–93% of images (MVTec AD: 20–40%, where ASO picked 1.2–1.6%). Differences between `aso` and `m1` on ISP-AD will therefore be small by construction. That is a finding about ASO's sizing on this data, not a bug.
 
+## ISP-AD: memory size against the calibrated operating point (A3.4)
+
+**Question.** Does shrinking PatchCore's memory bank (100%, 10%, 1%, ASO) change FPR and recall at a τ calibrated on 150 held-out good images, on real factory data? This is the experiment Deng did not run. ISP-AD supports all three targets (α = 10%, 5%, 2%; m = 150 ≥ 149).
+
+**How it is run.**
+- `argus report --dataset isp_ad --category <modality> --data-dir data` for LSM_2, LSM_1 and ASM (all three targets, pixel metrics on), on the 36 A3.3 runs; then `argus sweep-summary --dataset isp_ad`.
+- **Pooled** rows (protocol, "Pooled over ISP-AD modalities (A3.4)"): per seed, FPR, recall and point recall from counts summed over the three modalities (600 normals, 265 defects, 120 point defects), each modality with its own τ; AUROC, pixel AUROC and PRO as the mean of the modalities; then mean (min–max) over seeds.
+- **Reading rule** (protocol, "Reading a memory effect (A3.4)"), committed before any of these numbers existed (commit `0619bdf`, 2026-12-01 01:17 IST): a metric **moves** when a setting's per-seed range and the reference's do not overlap; image AUROC is **flat** when |mean Δ| ≤ 0.01; **hidden cost** = flat AUROC while FPR, recall or point recall moves. Everything else is not resolved.
+
+### Per modality
+
+#### isp_ad / LSM_2, FPR target 0.1 (delta 0.05)
+
+| Setting | FPR | Recall | Point recall | Image AUROC | Pixel AUROC | PRO | Bank MB | ms/image | Setup s |
+|---|---|---|---|---|---|---|---|---|---|
+| m100 | 0.072 (0.040–0.090)<br>CI 0.020–0.138 | 0.944 (0.938–0.948)<br>CI 0.870–0.978 | 0.838 (0.818–0.848)<br>CI 0.656–0.933 | 0.986 (0.983–0.990) | 0.989 (0.989–0.989) | 0.856 (0.855–0.856) | 1200.00 | 506.1 | 0.0 |
+| m10 | 0.058 (0.030–0.095)<br>CI 0.014–0.144 | 0.965 (0.958–0.969)<br>CI 0.898–0.989 | 0.899 (0.879–0.909)<br>CI 0.727–0.969 | 0.987 (0.984–0.991) | 0.989 (0.989–0.989) | 0.857 (0.857–0.858) | 120.00 | 77.3 | 85.4 |
+| m1 | 0.055 (0.025–0.075)<br>CI 0.011–0.120 | 0.951 (0.938–0.969)<br>CI 0.870–0.989 | 0.859 (0.818–0.909)<br>CI 0.656–0.969 | 0.989 (0.983–0.993) | 0.989 (0.989–0.989) | 0.857 (0.856–0.859) | 12.00 | 47.0 | 8.9 |
+| aso | 0.048 (0.020–0.075)<br>CI 0.008–0.120 | 0.948 (0.938–0.969)<br>CI 0.870–0.989 | 0.848 (0.818–0.909)<br>CI 0.656–0.969 | 0.988 (0.979–0.994) | 0.989 (0.988–0.989) | 0.856 (0.855–0.859) | 11.35 | 47.2 | 8.5 |
+
+Mean over seeds, (min–max) when there is more than one; CI is the 95% Wilson
+interval envelope across seeds. Flagged means score > tau.
+
+#### isp_ad / LSM_2, FPR target 0.05 (delta 0.05)
+
+| Setting | FPR | Recall | Point recall | Image AUROC | Pixel AUROC | PRO | Bank MB | ms/image | Setup s |
+|---|---|---|---|---|---|---|---|---|---|
+| m100 | 0.020 (0.010–0.035)<br>CI 0.003–0.070 | 0.875 (0.875–0.875)<br>CI 0.794–0.927 | 0.636 (0.636–0.636)<br>CI 0.466–0.778 | 0.986 (0.983–0.990) | 0.989 (0.989–0.989) | 0.856 (0.855–0.856) | 1200.00 | 506.1 | 0.0 |
+| m10 | 0.032 (0.010–0.065)<br>CI 0.003–0.108 | 0.896 (0.875–0.906)<br>CI 0.794–0.950 | 0.697 (0.636–0.727)<br>CI 0.466–0.849 | 0.987 (0.984–0.991) | 0.989 (0.989–0.989) | 0.857 (0.857–0.858) | 120.00 | 77.3 | 85.4 |
+| m1 | 0.022 (0.010–0.040)<br>CI 0.003–0.077 | 0.913 (0.885–0.948)<br>CI 0.806–0.978 | 0.747 (0.667–0.848)<br>CI 0.496–0.933 | 0.989 (0.983–0.993) | 0.989 (0.989–0.989) | 0.857 (0.856–0.859) | 12.00 | 47.0 | 8.9 |
+| aso | 0.022 (0.010–0.040)<br>CI 0.003–0.077 | 0.913 (0.885–0.948)<br>CI 0.806–0.978 | 0.747 (0.667–0.848)<br>CI 0.496–0.933 | 0.988 (0.979–0.994) | 0.989 (0.988–0.989) | 0.856 (0.855–0.859) | 11.35 | 47.2 | 8.5 |
+
+Mean over seeds, (min–max) when there is more than one; CI is the 95% Wilson
+interval envelope across seeds. Flagged means score > tau.
+
+#### isp_ad / LSM_2, FPR target 0.02 (delta 0.05)
+
+| Setting | FPR | Recall | Point recall | Image AUROC | Pixel AUROC | PRO | Bank MB | ms/image | Setup s |
+|---|---|---|---|---|---|---|---|---|---|
+| m100 | 0.012 (0.005–0.015)<br>CI 0.001–0.043 | 0.854 (0.844–0.865)<br>CI 0.758–0.919 | 0.576 (0.545–0.606)<br>CI 0.380–0.753 | 0.986 (0.983–0.990) | 0.989 (0.989–0.989) | 0.856 (0.855–0.856) | 1200.00 | 506.1 | 0.0 |
+| m10 | 0.010 (0.005–0.020)<br>CI 0.001–0.050 | 0.865 (0.854–0.875)<br>CI 0.770–0.927 | 0.606 (0.576–0.636)<br>CI 0.408–0.778 | 0.987 (0.984–0.991) | 0.989 (0.989–0.989) | 0.857 (0.857–0.858) | 120.00 | 77.3 | 85.4 |
+| m1 | 0.012 (0.000–0.035)<br>CI 0.000–0.070 | 0.865 (0.802–0.948)<br>CI 0.711–0.978 | 0.606 (0.424–0.848)<br>CI 0.272–0.933 | 0.989 (0.983–0.993) | 0.989 (0.989–0.989) | 0.857 (0.856–0.859) | 12.00 | 47.0 | 8.9 |
+| aso | 0.012 (0.000–0.035)<br>CI 0.000–0.070 | 0.865 (0.802–0.948)<br>CI 0.711–0.978 | 0.606 (0.424–0.848)<br>CI 0.272–0.933 | 0.988 (0.979–0.994) | 0.989 (0.988–0.989) | 0.856 (0.855–0.859) | 11.35 | 47.2 | 8.5 |
+
+Mean over seeds, (min–max) when there is more than one; CI is the 95% Wilson
+interval envelope across seeds. Flagged means score > tau.
+
+#### isp_ad / LSM_1, FPR target 0.1 (delta 0.05)
+
+| Setting | FPR | Recall | Point recall | Image AUROC | Pixel AUROC | PRO | Bank MB | ms/image | Setup s |
+|---|---|---|---|---|---|---|---|---|---|
+| m100 | 0.055 (0.040–0.080)<br>CI 0.020–0.126 | 0.519 (0.442–0.568)<br>CI 0.346–0.663 | 0.362 (0.261–0.435)<br>CI 0.156–0.578 | 0.850 (0.840–0.865) | 0.843 (0.837–0.847) | 0.400 (0.386–0.409) | 1200.00 | 576.5 | 0.0 |
+| m10 | 0.063 (0.040–0.080)<br>CI 0.020–0.126 | 0.614 (0.568–0.663)<br>CI 0.468–0.750 | 0.464 (0.391–0.543)<br>CI 0.264–0.678 | 0.889 (0.876–0.899) | 0.856 (0.852–0.859) | 0.428 (0.418–0.433) | 120.00 | 82.6 | 84.3 |
+| m1 | 0.083 (0.065–0.110)<br>CI 0.038–0.161 | 0.656 (0.611–0.726)<br>CI 0.510–0.806 | 0.500 (0.435–0.609)<br>CI 0.302–0.736 | 0.898 (0.884–0.910) | 0.845 (0.834–0.851) | 0.425 (0.409–0.444) | 12.00 | 48.9 | 9.0 |
+| aso | 0.077 (0.060–0.105)<br>CI 0.035–0.155 | 0.670 (0.621–0.737)<br>CI 0.521–0.815 | 0.500 (0.413–0.609)<br>CI 0.283–0.736 | 0.902 (0.886–0.915) | 0.847 (0.835–0.858) | 0.428 (0.411–0.453) | 12.27 | 49.2 | 9.2 |
+
+Mean over seeds, (min–max) when there is more than one; CI is the 95% Wilson
+interval envelope across seeds. Flagged means score > tau.
+
+#### isp_ad / LSM_1, FPR target 0.05 (delta 0.05)
+
+| Setting | FPR | Recall | Point recall | Image AUROC | Pixel AUROC | PRO | Bank MB | ms/image | Setup s |
+|---|---|---|---|---|---|---|---|---|---|
+| m100 | 0.020 (0.005–0.050)<br>CI 0.001–0.090 | 0.354 (0.242–0.432)<br>CI 0.167–0.532 | 0.225 (0.196–0.283)<br>CI 0.107–0.425 | 0.850 (0.840–0.865) | 0.843 (0.837–0.847) | 0.400 (0.386–0.409) | 1200.00 | 576.5 | 0.0 |
+| m10 | 0.015 (0.005–0.025)<br>CI 0.001–0.057 | 0.375 (0.305–0.432)<br>CI 0.222–0.532 | 0.225 (0.196–0.239)<br>CI 0.107–0.379 | 0.889 (0.876–0.899) | 0.856 (0.852–0.859) | 0.428 (0.418–0.433) | 120.00 | 82.6 | 84.3 |
+| m1 | 0.015 (0.010–0.020)<br>CI 0.003–0.050 | 0.488 (0.379–0.579)<br>CI 0.288–0.673 | 0.275 (0.152–0.370)<br>CI 0.076–0.514 | 0.898 (0.884–0.910) | 0.845 (0.834–0.851) | 0.425 (0.409–0.444) | 12.00 | 48.9 | 9.0 |
+| aso | 0.015 (0.010–0.020)<br>CI 0.003–0.050 | 0.488 (0.379–0.579)<br>CI 0.288–0.673 | 0.275 (0.152–0.370)<br>CI 0.076–0.514 | 0.902 (0.886–0.915) | 0.847 (0.835–0.858) | 0.428 (0.411–0.453) | 12.27 | 49.2 | 9.2 |
+
+Mean over seeds, (min–max) when there is more than one; CI is the 95% Wilson
+interval envelope across seeds. Flagged means score > tau.
+
+#### isp_ad / LSM_1, FPR target 0.02 (delta 0.05)
+
+| Setting | FPR | Recall | Point recall | Image AUROC | Pixel AUROC | PRO | Bank MB | ms/image | Setup s |
+|---|---|---|---|---|---|---|---|---|---|
+| m100 | 0.005 (0.005–0.005)<br>CI 0.001–0.028 | 0.098 (0.000–0.158)<br>CI 0.000–0.244 | 0.065 (0.000–0.109)<br>CI 0.000–0.230 | 0.850 (0.840–0.865) | 0.843 (0.837–0.847) | 0.400 (0.386–0.409) | 1200.00 | 576.5 | 0.0 |
+| m10 | 0.005 (0.005–0.005)<br>CI 0.001–0.028 | 0.158 (0.000–0.242)<br>CI 0.000–0.337 | 0.087 (0.000–0.152)<br>CI 0.000–0.282 | 0.889 (0.876–0.899) | 0.856 (0.852–0.859) | 0.428 (0.418–0.433) | 120.00 | 82.6 | 84.3 |
+| m1 | 0.005 (0.005–0.005)<br>CI 0.001–0.028 | 0.193 (0.000–0.337)<br>CI 0.000–0.437 | 0.080 (0.000–0.130)<br>CI 0.000–0.257 | 0.898 (0.884–0.910) | 0.845 (0.834–0.851) | 0.425 (0.409–0.444) | 12.00 | 48.9 | 9.0 |
+| aso | 0.005 (0.005–0.005)<br>CI 0.001–0.028 | 0.189 (0.000–0.326)<br>CI 0.000–0.426 | 0.080 (0.000–0.130)<br>CI 0.000–0.257 | 0.902 (0.886–0.915) | 0.847 (0.835–0.858) | 0.428 (0.411–0.453) | 12.27 | 49.2 | 9.2 |
+
+Mean over seeds, (min–max) when there is more than one; CI is the 95% Wilson
+interval envelope across seeds. Flagged means score > tau.
+
+#### isp_ad / ASM, FPR target 0.1 (delta 0.05)
+
+| Setting | FPR | Recall | Point recall | Image AUROC | Pixel AUROC | PRO | Bank MB | ms/image | Setup s |
+|---|---|---|---|---|---|---|---|---|---|
+| m100 | 0.050 (0.040–0.060)<br>CI 0.020–0.102 | 0.459 (0.203–0.689)<br>CI 0.127–0.783 | 0.398 (0.171–0.659)<br>CI 0.085–0.784 | 0.930 (0.910–0.944) | 0.710 (0.707–0.715) | 0.274 (0.271–0.279) | 1200.00 | 607.2 | 0.0 |
+| m10 | 0.048 (0.045–0.055)<br>CI 0.024–0.096 | 0.459 (0.216–0.689)<br>CI 0.138–0.783 | 0.407 (0.195–0.634)<br>CI 0.102–0.764 | 0.935 (0.917–0.949) | 0.701 (0.693–0.714) | 0.284 (0.281–0.286) | 120.00 | 88.1 | 83.5 |
+| m1 | 0.063 (0.050–0.090)<br>CI 0.027–0.138 | 0.590 (0.243–0.946)<br>CI 0.160–0.979 | 0.537 (0.171–0.951)<br>CI 0.085–0.987 | 0.945 (0.930–0.956) | 0.679 (0.674–0.682) | 0.307 (0.294–0.328) | 12.00 | 49.3 | 8.7 |
+| aso | 0.052 (0.050–0.055)<br>CI 0.027–0.096 | 0.514 (0.270–0.676)<br>CI 0.182–0.771 | 0.439 (0.195–0.634)<br>CI 0.102–0.764 | 0.943 (0.929–0.952) | 0.677 (0.670–0.685) | 0.299 (0.288–0.314) | 10.08 | 49.5 | 7.4 |
+
+Mean over seeds, (min–max) when there is more than one; CI is the 95% Wilson
+interval envelope across seeds. Flagged means score > tau.
+
+#### isp_ad / ASM, FPR target 0.05 (delta 0.05)
+
+| Setting | FPR | Recall | Point recall | Image AUROC | Pixel AUROC | PRO | Bank MB | ms/image | Setup s |
+|---|---|---|---|---|---|---|---|---|---|
+| m100 | 0.020 (0.010–0.025)<br>CI 0.003–0.057 | 0.126 (0.081–0.149)<br>CI 0.038–0.247 | 0.106 (0.073–0.146)<br>CI 0.025–0.284 | 0.930 (0.910–0.944) | 0.710 (0.707–0.715) | 0.274 (0.271–0.279) | 1200.00 | 607.2 | 0.0 |
+| m10 | 0.020 (0.005–0.030)<br>CI 0.001–0.064 | 0.108 (0.041–0.162)<br>CI 0.014–0.262 | 0.098 (0.049–0.171)<br>CI 0.013–0.313 | 0.935 (0.917–0.949) | 0.701 (0.693–0.714) | 0.284 (0.281–0.286) | 120.00 | 88.1 | 83.5 |
+| m1 | 0.020 (0.005–0.035)<br>CI 0.001–0.070 | 0.131 (0.041–0.216)<br>CI 0.014–0.323 | 0.122 (0.049–0.220)<br>CI 0.013–0.367 | 0.945 (0.930–0.956) | 0.679 (0.674–0.682) | 0.307 (0.294–0.328) | 12.00 | 49.3 | 8.7 |
+| aso | 0.020 (0.005–0.035)<br>CI 0.001–0.070 | 0.149 (0.041–0.243)<br>CI 0.014–0.352 | 0.146 (0.049–0.244)<br>CI 0.013–0.393 | 0.943 (0.929–0.952) | 0.677 (0.670–0.685) | 0.299 (0.288–0.314) | 10.08 | 49.5 | 7.4 |
+
+Mean over seeds, (min–max) when there is more than one; CI is the 95% Wilson
+interval envelope across seeds. Flagged means score > tau.
+
+#### isp_ad / ASM, FPR target 0.02 (delta 0.05)
+
+| Setting | FPR | Recall | Point recall | Image AUROC | Pixel AUROC | PRO | Bank MB | ms/image | Setup s |
+|---|---|---|---|---|---|---|---|---|---|
+| m100 | 0.012 (0.005–0.015)<br>CI 0.001–0.043 | 0.045 (0.000–0.081)<br>CI 0.000–0.166 | 0.033 (0.000–0.049)<br>CI 0.000–0.161 | 0.930 (0.910–0.944) | 0.710 (0.707–0.715) | 0.274 (0.271–0.279) | 1200.00 | 607.2 | 0.0 |
+| m10 | 0.012 (0.005–0.015)<br>CI 0.001–0.043 | 0.059 (0.014–0.095)<br>CI 0.002–0.183 | 0.041 (0.024–0.049)<br>CI 0.004–0.161 | 0.935 (0.917–0.949) | 0.701 (0.693–0.714) | 0.284 (0.281–0.286) | 120.00 | 88.1 | 83.5 |
+| m1 | 0.010 (0.005–0.015)<br>CI 0.001–0.043 | 0.068 (0.014–0.108)<br>CI 0.002–0.199 | 0.049 (0.024–0.073)<br>CI 0.004–0.194 | 0.945 (0.930–0.956) | 0.679 (0.674–0.682) | 0.307 (0.294–0.328) | 12.00 | 49.3 | 8.7 |
+| aso | 0.012 (0.005–0.015)<br>CI 0.001–0.043 | 0.068 (0.014–0.122)<br>CI 0.002–0.215 | 0.057 (0.024–0.073)<br>CI 0.004–0.194 | 0.943 (0.929–0.952) | 0.677 (0.670–0.685) | 0.299 (0.288–0.314) | 10.08 | 49.5 | 7.4 |
+
+Mean over seeds, (min–max) when there is more than one; CI is the 95% Wilson
+interval envelope across seeds. Flagged means score > tau.
+
+### Pooled over the three modalities
+
+#### isp_ad / pooled over LSM_2, LSM_1, ASM, FPR target 0.1
+
+| Setting | FPR | Recall | Point recall | Image AUROC | Pixel AUROC | PRO | Bank MB | ms/image | Setup s |
+|---|---|---|---|---|---|---|---|---|---|
+| m100 | 0.059 (0.057–0.063)<br>CI 0.041–0.086 | 0.657 (0.604–0.732)<br>CI 0.544–0.782 | 0.506 (0.450–0.608)<br>CI 0.364–0.691 | 0.922 (0.913–0.932) | 0.847 (0.844–0.850) | 0.510 (0.507–0.512) | 1200.00 | 563.3 | 0.0 |
+| m10 | 0.057 (0.052–0.060)<br>CI 0.037–0.082 | 0.698 (0.626–0.781)<br>CI 0.567–0.827 | 0.564 (0.483–0.675)<br>CI 0.396–0.752 | 0.937 (0.928–0.945) | 0.849 (0.844–0.854) | 0.523 (0.520–0.525) | 120.00 | 82.7 | 84.4 |
+| m1 | 0.067 (0.047–0.088)<br>CI 0.032–0.114 | 0.745 (0.634–0.875)<br>CI 0.574–0.910 | 0.611 (0.458–0.808)<br>CI 0.372–0.869 | 0.944 (0.938–0.949) | 0.838 (0.832–0.840) | 0.529 (0.524–0.532) | 12.00 | 48.4 | 8.9 |
+| aso | 0.059 (0.045–0.070)<br>CI 0.031–0.093 | 0.727 (0.649–0.804)<br>CI 0.590–0.847 | 0.575 (0.475–0.700)<br>CI 0.388–0.775 | 0.944 (0.937–0.949) | 0.838 (0.833–0.844) | 0.528 (0.521–0.535) | 11.23 | 48.6 | 8.4 |
+
+Mean over seeds, (min–max) when there is more than one; CI is the 95% Wilson
+interval envelope across seeds. Flagged means score > tau.
+
+#### isp_ad / pooled over LSM_2, LSM_1, ASM, FPR target 0.05
+
+| Setting | FPR | Recall | Point recall | Image AUROC | Pixel AUROC | PRO | Bank MB | ms/image | Setup s |
+|---|---|---|---|---|---|---|---|---|---|
+| m100 | 0.020 (0.013–0.030)<br>CI 0.007–0.047 | 0.479 (0.445–0.513)<br>CI 0.387–0.573 | 0.297 (0.275–0.317)<br>CI 0.203–0.404 | 0.922 (0.913–0.932) | 0.847 (0.844–0.850) | 0.510 (0.507–0.512) | 1200.00 | 563.3 | 0.0 |
+| m10 | 0.022 (0.013–0.028)<br>CI 0.007–0.045 | 0.489 (0.472–0.502)<br>CI 0.412–0.562 | 0.311 (0.308–0.317)<br>CI 0.233–0.404 | 0.937 (0.928–0.945) | 0.849 (0.844–0.854) | 0.523 (0.520–0.525) | 120.00 | 82.7 | 84.4 |
+| m1 | 0.019 (0.013–0.025)<br>CI 0.007–0.041 | 0.542 (0.502–0.611)<br>CI 0.442–0.668 | 0.353 (0.292–0.450)<br>CI 0.218–0.539 | 0.944 (0.938–0.949) | 0.838 (0.832–0.840) | 0.529 (0.524–0.532) | 12.00 | 48.4 | 8.9 |
+| aso | 0.019 (0.013–0.025)<br>CI 0.007–0.041 | 0.547 (0.509–0.619)<br>CI 0.450–0.675 | 0.361 (0.308–0.458)<br>CI 0.233–0.547 | 0.944 (0.937–0.949) | 0.838 (0.833–0.844) | 0.528 (0.521–0.535) | 11.23 | 48.6 | 8.4 |
+
+Mean over seeds, (min–max) when there is more than one; CI is the 95% Wilson
+interval envelope across seeds. Flagged means score > tau.
+
+#### isp_ad / pooled over LSM_2, LSM_1, ASM, FPR target 0.02
+
+| Setting | FPR | Recall | Point recall | Image AUROC | Pixel AUROC | PRO | Bank MB | ms/image | Setup s |
+|---|---|---|---|---|---|---|---|---|---|
+| m100 | 0.009 (0.008–0.012)<br>CI 0.004–0.024 | 0.357 (0.332–0.377)<br>CI 0.278–0.437 | 0.194 (0.175–0.208)<br>CI 0.117–0.289 | 0.922 (0.913–0.932) | 0.847 (0.844–0.850) | 0.510 (0.507–0.512) | 1200.00 | 563.3 | 0.0 |
+| m10 | 0.009 (0.008–0.010)<br>CI 0.004–0.022 | 0.386 (0.336–0.419)<br>CI 0.282–0.479 | 0.214 (0.175–0.250)<br>CI 0.117–0.334 | 0.937 (0.928–0.945) | 0.849 (0.844–0.854) | 0.523 (0.520–0.525) | 120.00 | 82.7 | 84.4 |
+| m1 | 0.009 (0.003–0.017)<br>CI 0.001–0.030 | 0.401 (0.336–0.453)<br>CI 0.282–0.513 | 0.214 (0.175–0.292)<br>CI 0.117–0.378 | 0.944 (0.938–0.949) | 0.838 (0.832–0.840) | 0.529 (0.524–0.532) | 12.00 | 48.4 | 8.9 |
+| aso | 0.009 (0.003–0.018)<br>CI 0.001–0.033 | 0.400 (0.340–0.449)<br>CI 0.285–0.509 | 0.217 (0.175–0.300)<br>CI 0.117–0.387 | 0.944 (0.937–0.949) | 0.838 (0.833–0.844) | 0.528 (0.521–0.535) | 11.23 | 48.6 | 8.4 |
+
+Mean over seeds, (min–max) when there is more than one; CI is the 95% Wilson
+interval envelope across seeds. Flagged means score > tau.
+
+### Memory effects
+
+#### isp_ad: memory effects, FPR target 0.1
+
+| Row | Comparison | Δ FPR | Δ Recall | Δ Point recall | Δ Image AUROC | AUROC flat | Moves | Hidden cost | FPR (meets / clearly breaks) |
+|---|---|---|---|---|---|---|---|---|---|
+| LSM_2 | m10 vs m100 | -0.013 (-0.035 to +0.005) | +0.021 (+0.010 to +0.031) | +0.061 (+0.030 to +0.091) | +0.001 (+0.001 to +0.001) | yes | recall ↑, point recall ↑ | **yes** | 0.058, meets |
+| LSM_2 | m1 vs m100 | -0.017 (-0.020 to -0.015) | +0.007 (-0.010 to +0.021) | +0.020 (-0.030 to +0.061) | +0.003 (+0.000 to +0.006) | yes | — | no | 0.055, meets |
+| LSM_2 | aso vs m100 | -0.023 (-0.035 to -0.015) | +0.003 (-0.010 to +0.021) | +0.010 (-0.030 to +0.061) | +0.001 (-0.004 to +0.004) | yes | — | no | 0.048, meets |
+| LSM_2 | aso vs m1 | -0.007 (-0.015 to +0.000) | -0.003 (-0.010 to +0.000) | -0.010 (-0.030 to +0.000) | -0.002 (-0.004 to +0.000) | yes | — | no | 0.048, meets |
+| LSM_1 | m10 vs m100 | +0.008 (+0.000 to +0.025) | +0.095 (+0.042 to +0.126) | +0.101 (+0.022 to +0.152) | +0.039 (+0.034 to +0.048) | no | — | no | 0.063, meets |
+| LSM_1 | m1 vs m100 | +0.028 (-0.015 to +0.065) | +0.137 (+0.063 to +0.179) | +0.138 (+0.022 to +0.217) | +0.047 (+0.034 to +0.070) | no | recall ↑ | no | 0.083, meets |
+| LSM_1 | aso vs m100 | +0.022 (-0.015 to +0.060) | +0.151 (+0.084 to +0.189) | +0.138 (+0.043 to +0.217) | +0.051 (+0.039 to +0.075) | no | recall ↑ | no | 0.077, meets |
+| LSM_1 | aso vs m1 | -0.007 (-0.015 to +0.000) | +0.014 (+0.011 to +0.021) | +0.000 (-0.022 to +0.022) | +0.004 (+0.002 to +0.005) | yes | — | no | 0.077, meets |
+| ASM | m10 vs m100 | -0.002 (-0.005 to +0.005) | -0.000 (-0.014 to +0.014) | +0.008 (-0.024 to +0.024) | +0.006 (+0.004 to +0.007) | yes | — | no | 0.048, meets |
+| ASM | m1 vs m100 | +0.013 (+0.000 to +0.030) | +0.131 (+0.041 to +0.257) | +0.138 (+0.000 to +0.293) | +0.015 (+0.012 to +0.020) | no | — | no | 0.063, meets |
+| ASM | aso vs m100 | +0.002 (-0.005 to +0.010) | +0.054 (-0.014 to +0.108) | +0.041 (-0.024 to +0.122) | +0.013 (+0.008 to +0.019) | no | — | no | 0.052, meets |
+| ASM | aso vs m1 | -0.012 (-0.035 to +0.000) | -0.077 (-0.270 to +0.027) | -0.098 (-0.317 to +0.024) | -0.002 (-0.004 to -0.000) | yes | — | no | 0.052, meets |
+| pooled | m10 vs m100 | -0.002 (-0.005 to +0.003) | +0.042 (+0.023 to +0.053) | +0.058 (+0.025 to +0.083) | +0.015 (+0.014 to +0.018) | no | — | no | 0.057, meets |
+| pooled | m1 vs m100 | +0.008 (-0.010 to +0.025) | +0.088 (+0.030 to +0.143) | +0.106 (+0.000 to +0.200) | +0.022 (+0.017 to +0.031) | no | — | no | 0.067, meets |
+| pooled | aso vs m100 | +0.000 (-0.012 to +0.007) | +0.070 (+0.045 to +0.094) | +0.069 (+0.017 to +0.100) | +0.022 (+0.016 to +0.033) | no | — | no | 0.059, meets |
+| pooled | aso vs m1 | -0.008 (-0.018 to -0.002) | -0.018 (-0.072 to +0.015) | -0.036 (-0.108 to +0.017) | +0.000 (-0.001 to +0.002) | yes | — | no | 0.059, meets |
+
+Δ = setting − reference per seed (paired), mean (min to max). A metric moves when the
+two settings' per-seed ranges do not overlap; touching ranges overlap. AUROC is flat
+when |mean Δ| ≤ 0.01. Hidden cost = flat AUROC while FPR, recall or point recall
+moves. Anything not marked as moving is not resolved. FPR column: the setting's mean
+FPR and whether it meets the target or clearly breaks it (protocol, A3.4).
+
+#### isp_ad: memory effects, FPR target 0.05
+
+| Row | Comparison | Δ FPR | Δ Recall | Δ Point recall | Δ Image AUROC | AUROC flat | Moves | Hidden cost | FPR (meets / clearly breaks) |
+|---|---|---|---|---|---|---|---|---|---|
+| LSM_2 | m10 vs m100 | +0.012 (+0.000 to +0.030) | +0.021 (+0.000 to +0.031) | +0.061 (+0.000 to +0.091) | +0.001 (+0.001 to +0.001) | yes | — | no | 0.032, meets |
+| LSM_2 | m1 vs m100 | +0.002 (-0.020 to +0.030) | +0.038 (+0.010 to +0.073) | +0.111 (+0.030 to +0.212) | +0.003 (+0.000 to +0.006) | yes | recall ↑, point recall ↑ | **yes** | 0.022, meets |
+| LSM_2 | aso vs m100 | +0.002 (-0.020 to +0.030) | +0.038 (+0.010 to +0.073) | +0.111 (+0.030 to +0.212) | +0.001 (-0.004 to +0.004) | yes | recall ↑, point recall ↑ | **yes** | 0.022, meets |
+| LSM_2 | aso vs m1 | +0.000 (+0.000 to +0.000) | +0.000 (+0.000 to +0.000) | +0.000 (+0.000 to +0.000) | -0.002 (-0.004 to +0.000) | yes | — | no | 0.022, meets |
+| LSM_1 | m10 vs m100 | -0.005 (-0.025 to +0.010) | +0.021 (-0.042 to +0.063) | +0.000 (-0.043 to +0.043) | +0.039 (+0.034 to +0.048) | no | — | no | 0.015, meets |
+| LSM_1 | m1 vs m100 | -0.005 (-0.040 to +0.015) | +0.133 (-0.053 to +0.337) | +0.051 (-0.130 to +0.174) | +0.047 (+0.034 to +0.070) | no | — | no | 0.015, meets |
+| LSM_1 | aso vs m100 | -0.005 (-0.040 to +0.015) | +0.133 (-0.053 to +0.337) | +0.051 (-0.130 to +0.174) | +0.051 (+0.039 to +0.075) | no | — | no | 0.015, meets |
+| LSM_1 | aso vs m1 | +0.000 (+0.000 to +0.000) | +0.000 (+0.000 to +0.000) | +0.000 (+0.000 to +0.000) | +0.004 (+0.002 to +0.005) | yes | — | no | 0.015, meets |
+| ASM | m10 vs m100 | -0.000 (-0.005 to +0.005) | -0.018 (-0.041 to +0.014) | -0.008 (-0.024 to +0.024) | +0.006 (+0.004 to +0.007) | yes | — | no | 0.020, meets |
+| ASM | m1 vs m100 | +0.000 (-0.005 to +0.010) | +0.005 (-0.041 to +0.068) | +0.016 (-0.024 to +0.073) | +0.015 (+0.012 to +0.020) | no | — | no | 0.020, meets |
+| ASM | aso vs m100 | +0.000 (-0.005 to +0.010) | +0.023 (-0.041 to +0.095) | +0.041 (-0.024 to +0.098) | +0.013 (+0.008 to +0.019) | no | — | no | 0.020, meets |
+| ASM | aso vs m1 | +0.000 (+0.000 to +0.000) | +0.018 (+0.000 to +0.027) | +0.024 (+0.000 to +0.049) | -0.002 (-0.004 to -0.000) | yes | — | no | 0.020, meets |
+| pooled | m10 vs m100 | +0.002 (-0.005 to +0.012) | +0.010 (-0.011 to +0.026) | +0.014 (+0.000 to +0.033) | +0.015 (+0.014 to +0.018) | no | — | no | 0.022, meets |
+| pooled | m1 vs m100 | -0.001 (-0.012 to +0.012) | +0.063 (-0.011 to +0.166) | +0.056 (-0.025 to +0.150) | +0.022 (+0.017 to +0.031) | no | — | no | 0.019, meets |
+| pooled | aso vs m100 | -0.001 (-0.012 to +0.012) | +0.068 (-0.004 to +0.174) | +0.064 (-0.008 to +0.158) | +0.022 (+0.016 to +0.033) | no | — | no | 0.019, meets |
+| pooled | aso vs m1 | +0.000 (+0.000 to +0.000) | +0.005 (+0.000 to +0.008) | +0.008 (+0.000 to +0.017) | +0.000 (-0.001 to +0.002) | yes | — | no | 0.019, meets |
+
+Δ = setting − reference per seed (paired), mean (min to max). A metric moves when the
+two settings' per-seed ranges do not overlap; touching ranges overlap. AUROC is flat
+when |mean Δ| ≤ 0.01. Hidden cost = flat AUROC while FPR, recall or point recall
+moves. Anything not marked as moving is not resolved. FPR column: the setting's mean
+FPR and whether it meets the target or clearly breaks it (protocol, A3.4).
+
+#### isp_ad: memory effects, FPR target 0.02
+
+| Row | Comparison | Δ FPR | Δ Recall | Δ Point recall | Δ Image AUROC | AUROC flat | Moves | Hidden cost | FPR (meets / clearly breaks) |
+|---|---|---|---|---|---|---|---|---|---|
+| LSM_2 | m10 vs m100 | -0.002 (-0.010 to +0.005) | +0.010 (+0.000 to +0.031) | +0.030 (+0.000 to +0.091) | +0.001 (+0.001 to +0.001) | yes | — | no | 0.010, meets |
+| LSM_2 | m1 vs m100 | +0.000 (-0.015 to +0.030) | +0.010 (-0.062 to +0.104) | +0.030 (-0.182 to +0.303) | +0.003 (+0.000 to +0.006) | yes | — | no | 0.012, meets |
+| LSM_2 | aso vs m100 | +0.000 (-0.015 to +0.030) | +0.010 (-0.062 to +0.104) | +0.030 (-0.182 to +0.303) | +0.001 (-0.004 to +0.004) | yes | — | no | 0.012, meets |
+| LSM_2 | aso vs m1 | +0.000 (+0.000 to +0.000) | +0.000 (+0.000 to +0.000) | +0.000 (+0.000 to +0.000) | -0.002 (-0.004 to +0.000) | yes | — | no | 0.012, meets |
+| LSM_1 | m10 vs m100 | +0.000 (+0.000 to +0.000) | +0.060 (+0.000 to +0.105) | +0.022 (+0.000 to +0.043) | +0.039 (+0.034 to +0.048) | no | — | no | 0.005, meets |
+| LSM_1 | m1 vs m100 | +0.000 (+0.000 to +0.000) | +0.095 (+0.000 to +0.200) | +0.014 (+0.000 to +0.043) | +0.047 (+0.034 to +0.070) | no | — | no | 0.005, meets |
+| LSM_1 | aso vs m100 | +0.000 (+0.000 to +0.000) | +0.091 (+0.000 to +0.189) | +0.014 (+0.000 to +0.043) | +0.051 (+0.039 to +0.075) | no | — | no | 0.005, meets |
+| LSM_1 | aso vs m1 | +0.000 (+0.000 to +0.000) | -0.004 (-0.011 to +0.000) | +0.000 (+0.000 to +0.000) | +0.004 (+0.002 to +0.005) | yes | — | no | 0.005, meets |
+| ASM | m10 vs m100 | +0.000 (+0.000 to +0.000) | +0.014 (+0.014 to +0.014) | +0.008 (+0.000 to +0.024) | +0.006 (+0.004 to +0.007) | yes | — | no | 0.012, meets |
+| ASM | m1 vs m100 | -0.002 (-0.005 to +0.000) | +0.023 (+0.014 to +0.027) | +0.016 (+0.000 to +0.024) | +0.015 (+0.012 to +0.020) | no | — | no | 0.010, meets |
+| ASM | aso vs m100 | +0.000 (+0.000 to +0.000) | +0.023 (+0.014 to +0.041) | +0.024 (+0.024 to +0.024) | +0.013 (+0.008 to +0.019) | no | — | no | 0.012, meets |
+| ASM | aso vs m1 | +0.002 (+0.000 to +0.005) | +0.000 (-0.014 to +0.014) | +0.008 (+0.000 to +0.024) | -0.002 (-0.004 to -0.000) | yes | — | no | 0.012, meets |
+| pooled | m10 vs m100 | -0.001 (-0.003 to +0.002) | +0.029 (+0.004 to +0.042) | +0.019 (+0.000 to +0.042) | +0.015 (+0.014 to +0.018) | no | — | no | 0.009, meets |
+| pooled | m1 vs m100 | -0.001 (-0.005 to +0.008) | +0.044 (+0.004 to +0.075) | +0.019 (-0.025 to +0.083) | +0.022 (+0.017 to +0.031) | no | — | no | 0.009, meets |
+| pooled | aso vs m100 | +0.000 (-0.005 to +0.010) | +0.043 (+0.008 to +0.072) | +0.022 (-0.025 to +0.092) | +0.022 (+0.016 to +0.033) | no | — | no | 0.009, meets |
+| pooled | aso vs m1 | +0.001 (+0.000 to +0.002) | -0.001 (-0.004 to +0.004) | +0.003 (+0.000 to +0.008) | +0.000 (-0.001 to +0.002) | yes | — | no | 0.009, meets |
+
+Δ = setting − reference per seed (paired), mean (min to max). A metric moves when the
+two settings' per-seed ranges do not overlap; touching ranges overlap. AUROC is flat
+when |mean Δ| ≤ 0.01. Hidden cost = flat AUROC while FPR, recall or point recall
+moves. Anything not marked as moving is not resolved. FPR column: the setting's mean
+FPR and whether it meets the target or clearly breaks it (protocol, A3.4).
+
+### Readings
+
+1. **The FPR promise holds everywhere.** Every one of the 36 per-modality rows and 12 pooled rows meets its target (mean FPR ≤ α), and none clearly breaks it. The highest per-seed FPR is 0.110 at α = 0.10 (LSM_1 m1, range 0.065–0.110), 0.065 at α = 0.05 (LSM_2 m10, 0.010–0.065) and 0.035 at α = 0.02 (LSM_2 m1 and aso, 0.000–0.035). Single seeds above α are allowed: the guarantee is over repeated calibration draws, and each per-seed FPR is an estimate on 200 normals. **No FPR moves** under the reading rule for any setting at any target; pooled mean FPR stays within 0.057–0.067 at α = 0.10, 0.019–0.022 at 0.05 and 0.009 at 0.02.
+2. **Hidden-cost rows: three, and all three are gains.** AUROC is flat while recall and point recall move in LSM_2 m10 vs m100 at α = 0.10 (Δ recall +0.021, Δ point recall +0.061, Δ AUROC +0.001), and in LSM_2 m1 vs m100 and aso vs m100 at α = 0.05 (Δ recall +0.038, Δ point recall +0.111, Δ AUROC +0.003 and +0.001). In every one the smaller bank catches **more** defects at the same FPR target. The pre-registered flag does not look at direction, so these rows are marked as written; they show AUROC hiding a change at the operating point, but the change is not a cost. None at α = 0.02.
+3. **Recall against memory: never a resolved loss.**
+   - **LSM_2:** m100 recall is 0.944 / 0.875 / 0.854 at the three targets; the moves are the gains in reading 2; the other rows are not resolved.
+   - **LSM_1:** at α = 0.10, recall rises from 0.519 (m100) to 0.614 (m10), 0.656 (m1) and 0.670 (aso); the reading rule flags m1 (+0.137) and aso (+0.151) as moves, with AUROC rising too (+0.047 and +0.051, not flat). m10 is not resolved (its range touches m100's at 0.568). At α = 0.05 and 0.02 nothing is resolved.
+   - **ASM:** nothing moves at any target. Recall spreads widely over seeds (m100 at α = 0.10: 0.203–0.689; m1: 0.243–0.946), so even the m1 mean of 0.590 against 0.459 is not resolved.
+   - **Pooled:** nothing moves. Mean recall at α = 0.10 is 0.657 (m100), 0.698 (m10), 0.745 (m1), 0.727 (aso), with overlapping ranges.
+   - **Point recall** moves only in the LSM_2 hidden-cost rows (gains).
+4. **ASO against m1: indistinguishable, as A3.3's nesting predicted.** No metric moves and AUROC is flat on every aso vs m1 row (|mean Δ| ≤ 0.004). At α = 0.05 and 0.02 the two give the same FPR on every seed in LSM_2 and LSM_1 (Δ +0.000 to +0.000), and at α = 0.05 the same recall too.
+5. **Costs: a 100-fold smaller bank at no resolved loss.** Pooled, m10 cuts the bank from 1,200 to 120 MB and the time per image from 563.3 to 82.7 ms (84.4 s of greedy setup); m1 and aso are 12.00 and 11.23 MB at 48.4 and 48.6 ms (8.9 and 8.4 s of setup). Against that, no FPR, recall or point recall loss is resolved at any target, and pooled image AUROC is higher for every smaller bank (Δ +0.015 to +0.022, not flat; per modality it is flat on LSM_2 and for ASM m10, and rises on LSM_1 (+0.039 to +0.051) and for ASM m1 and aso (+0.015, +0.013)). Pixel AUROC on ASM is the one metric that falls as memory shrinks (0.710 for m100, 0.677–0.679 for m1 and aso; outside the reading rule, which covers image-level metrics).
+6. **LSM_2 is saturated in AUROC.** m100 image AUROC is 0.986 (0.983–0.990) and every setting stays within 0.986–0.989, so AUROC is flat on every LSM_2 row. That is exactly why all three hidden-cost rows are LSM_2: with no room left in AUROC, the operating point is the only place a memory effect can show, and it does show there (point recall, still at 0.838 for m100 at α = 0.10, has room).
+7. **Near-duplicate check: no sign of leakage.** No ISP-AD image is a byte or pixel copy of a support image (no nearest-support distance of 0), and calibration and evaluation normals are as close to support as each other in every modality and seed, so evaluation normals are not special near-copies. LSM_1 images are close to each other in every role, defects included, so pixel distance cannot explain A3.2's AUROC gap (`artifacts/checks/a34_near_duplicates_isp_ad.md`).
+
+Figures are P4.2's (Pratyush), drawn from the saved tables under `artifacts/results/isp_ad/`.
+
 ## Stress tests (P4.1) — draft, no real runs yet
 
 **Question.** A threshold τ fitted on clean calibration images promises FPR ≤ α with 95% confidence, as long as new good images come from the same conditions. Factory conditions drift. How much drift does the promise survive, and do smaller memory banks lose it sooner?

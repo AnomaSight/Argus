@@ -2,7 +2,7 @@
 ``fake-scores``; P2.3 adds ``check-scores``; P2.2 adds ``report``; A1.4 adds ``features``;
 A2.3 adds ``banks``; A2.6 adds ``run``; A2.7 adds ``baseline-report``; A3.1 adds
 ``run-summary``; A4.1 adds ``review-zone``; A3.2 adds ``deng-report``; A3.3 adds
-``check-nesting``.
+``check-nesting``; A3.4 adds ``sweep-summary``.
 
 argus splits --dataset {mvtec_ad,isp_ad} [--category NAME ...] [--seeds N ...]
              [--data-dir DIR] [--out-dir DIR] [--force] [--check]
@@ -18,6 +18,7 @@ argus review-zone --dataset D --category C [--alpha A ...] [--ratio R ...] [--de
                   [--artifacts DIR]
 argus deng-report --dataset isp_ad [--category MODALITY ...] [--artifacts DIR]
 argus check-nesting --dataset D [--category NAME ...] [--scores-dir DIR] [--out MD]
+argus sweep-summary --dataset D [--category NAME ...] [--alpha A ...] [--artifacts DIR]
 """
 
 from __future__ import annotations
@@ -513,6 +514,30 @@ def cmd_check_nesting(args) -> int:
     return 1 if total else 0
 
 
+def cmd_sweep_summary(args) -> int:
+    from argus.evaluation.report import load_targets
+    from argus.evaluation.sweep import SweepError, build_sweep_summary, categories_with_tables
+
+    artifacts = args.artifacts or config.artifacts_dir()
+    targets, _ = load_targets()
+    try:
+        cats = args.category or categories_with_tables(
+            artifacts, args.dataset, list(verify.load_config(args.dataset)["categories"])
+        )
+        for alpha in args.alpha or targets:
+            paths = build_sweep_summary(artifacts, args.dataset, cats, alpha)
+            if paths is None:
+                print(f"alpha={alpha:g}: no per-category tables (skipped by report), no summary")
+                continue
+            for p in paths:
+                print(p.with_suffix(".md").read_text())
+                print(_show(p))
+    except SweepError as e:
+        print(f"error: {e}", file=sys.stderr)
+        return 1
+    return 0
+
+
 def build_parser() -> argparse.ArgumentParser:
     ap = argparse.ArgumentParser(prog="argus", description="Argus command line")
     sub = ap.add_subparsers(dest="command", required=True, metavar="COMMAND")
@@ -725,6 +750,17 @@ def build_parser() -> argparse.ArgumentParser:
     nc.add_argument("--scores-dir", type=Path, help="default: $ARGUS_ARTIFACTS_DIR/scores")
     nc.add_argument("--out", type=Path, help="also write the markdown table here")
     nc.set_defaults(func=cmd_check_nesting)
+
+    sw = sub.add_parser(
+        "sweep-summary", help="pooled rows and memory effects from report's tables (A3.4)"
+    )
+    sw.add_argument("--dataset", required=True, choices=verify.DATASETS)
+    sw.add_argument("--category", nargs="+", help="default: every configured category with tables")
+    sw.add_argument(
+        "--alpha", nargs="+", type=float, help="default: configs/experiments/fpr_targets.yaml"
+    )
+    sw.add_argument("--artifacts", type=Path, help="default: $ARGUS_ARTIFACTS_DIR")
+    sw.set_defaults(func=cmd_sweep_summary)
     return ap
 
 
