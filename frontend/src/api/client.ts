@@ -1,6 +1,5 @@
 import type {
   ApiError,
-  HealthResponse,
   InspectResponse,
   ModelsResponse,
   ResultsResponse,
@@ -22,8 +21,6 @@ async function call<T>(path: string, init?: RequestInit): Promise<T> {
   }
   return r.json();
 }
-
-export const getHealth = (): Promise<HealthResponse> => call("/health");
 
 export const getModels = (): Promise<ModelsResponse> => call("/models");
 

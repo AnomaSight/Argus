@@ -1,10 +1,6 @@
 // HTTP API types (contract C5, docs/architecture.md).
 // Must match backend/app/schemas.py field for field. Changing one changes C5.
 
-export interface HealthResponse {
-  status: "ok";
-}
-
 export interface ReviewBand {
   tau_low: number;
   tau_high: number;
