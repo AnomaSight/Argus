@@ -137,9 +137,8 @@ is the run below (5% target, review band r = 2).
 5. **Switch hazelnut to 1% memory:** the bank is 100× smaller and inspection faster. The crack
    is still **Defect** (2.578), while `hazelnut_cut_000.png` moves from Defect to **Review**
    (2.438). Less memory pushes borderline defects toward the band.
-6. **Results page:** the tables behind slides 5–7, one topic at a time.
 
-If the live demo fails, use the screenshots in `docs/figures/demo_{inspect_crack,verdict,review,results}.jpg`.
+If the live demo fails, use the screenshots in `docs/figures/demo_{inspect_crack,verdict,review}.jpg`.
 
 ## 12. Limits (say them before the judges do)
 

@@ -2,7 +2,7 @@ from fastapi import FastAPI
 from fastapi.middleware.cors import CORSMiddleware
 
 from app import config, errors
-from app.routers import health, inspect, models, results
+from app.routers import health, inspect, models
 
 app = FastAPI(title="Argus")
 app.add_middleware(
@@ -12,5 +12,5 @@ app.add_middleware(
     allow_headers=["*"],
 )
 errors.install(app)
-for module in (health, models, inspect, results):
+for module in (health, models, inspect):
     app.include_router(module.router)

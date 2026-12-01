@@ -210,26 +210,6 @@ def test_missing_bank_is_503(monkeypatch, tmp_path):
     _assert_error(_post(_png()), 503, "model_unavailable")
 
 
-def test_results_reads_csv_tables(tmp_path, monkeypatch):
-    table = tmp_path / "results/mvtec_ad/hazelnut/memory_sweep_alpha0.05.csv"
-    table.parent.mkdir(parents=True)
-    table.write_text("setting,fpr,n,note\nm100,0.048,131,\nm10,nan,131,flag\n")
-    monkeypatch.setattr(config, "ARTIFACTS_DIR", tmp_path)
-    body = client.get("/results").json()
-    assert body == [
-        {
-            "name": "mvtec_ad/hazelnut/memory_sweep_alpha0.05",
-            "columns": ["setting", "fpr", "n", "note"],
-            "rows": [["m100", 0.048, 131, None], ["m10", None, 131, "flag"]],
-        }
-    ]
-
-
-def test_results_empty_without_tables(tmp_path, monkeypatch):
-    monkeypatch.setattr(config, "ARTIFACTS_DIR", tmp_path)
-    assert client.get("/results").json() == []
-
-
 def test_models_carry_the_review_band_when_fitted():
     by_id = {m["model_id"]: m for m in client.get("/models").json()}
     band = by_id[MODEL]["review_band"]

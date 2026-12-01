@@ -50,15 +50,6 @@ class InspectResponse(_Schema):
     latency_ms: float
 
 
-Cell = str | float | int | None
-
-
-class ResultTable(_Schema):
-    name: str
-    columns: list[str]
-    rows: list[list[Cell]]
-
-
 ErrorCode = Literal[
     "bad_request",
     "model_not_found",

@@ -24,11 +24,6 @@ falls inside the review band that `argus review-zone` fitted for that run (A4.1)
   which also loads the backbone, and under 0.5 s for each one after), and answers later
   requests in 0.1–0.2 s on a laptop.
 
-**Results.** Every table under `artifacts/results/`, picked by topic (memory sweep, stress tests,
-review zone, spatial lift, real-world photos), sortable,
-with seed ranges folded into one cell and FPR cells marked where they exceed the target or
-clearly break it.
-
 **Screenshots** (real MVTec AD test images, real A3.1 banks):
 
 - `docs/figures/demo_inspect_crack.jpg`: a cracked hazelnut on the 100% bank. Input on the left,
@@ -39,5 +34,3 @@ clearly break it.
 - `docs/figures/demo_review.jpg`: a screw with a scratched neck after moving τ to 1.635: its score
   (1.643) now falls inside the shifted review band, so the answer is Review, send to a person,
   and the note says the false-positive promise no longer holds away from the calibrated τ.
-- `docs/figures/demo_results.jpg`: the Results page, one topic at a time (memory sweep shown),
-  each cell the mean over seeds with the seed range and the Wilson interval underneath.
