@@ -4,9 +4,9 @@ Every number below is computed from the saved result files, not typed by hand:
 `artifacts/results/mvtec_ad/` (`argus report`, `argus spatial-lift`), `artifacts/results/stress/`
 (`argus stress-report`), `artifacts/results/real_world/` (`scripts/real_world_check.py`), and the
 per-image scores in `artifacts/scores/` for the counts. The full tables and method are in
-`docs/results.md`. Status: MVTec AD only; ISP-AD (Arvind, A3.2–A3.4) and the review-zone study
-(Arvind, A4.2) are not in yet. The MVTec AD and stress numbers wait for Arvind's review at G3
-(#114, #116).
+`docs/results.md`. Scope: MVTec AD only; ISP-AD (A3.2–A3.4) and the review-zone study (A4.2)
+are in `docs/results.md` and `docs/report/`. The MVTec AD and stress numbers passed Arvind's
+review at G3 (#114, #116).
 
 ## The setup in one line each
 
@@ -50,9 +50,10 @@ FPR and recall: mean over 3 seeds (min–max). False alarms and misses: average 
 
 **Headline numbers.**
 - **The guarantee held in 48 of 48 runs:** no run flagged more good parts than its target
-  (highest 5.9% for a 10% target, 5.0% for 5%).
-- **The measured false-alarm rate sits about half the target or lower** (hazelnut 0.5–1.0% for a
-  5% target), because the 95%-confidence rule is conservative by design.
+  (highest 5.9% for a 10% target, 4.95%, 5 of 101 good screws, for 5%).
+- **The measured false-alarm rate mostly sits well under the target** (hazelnut 0.5–1.0% for a
+  5% target), because the 95%-confidence rule is conservative by design. Screw comes closest:
+  3.6% on average with 10% memory at the 5% target.
 - **Hazelnut:** 1% memory is as good as 100% (6 MB instead of 613 MB, 5.5× faster).
 - **Screw:** 100% → 10% memory moves AUROC by 0.004 but costs **10 points of recall** (83.8% →
   74.2%) at the 10% target; 1% memory costs 24 points (to 59.7%) while AUROC drops 0.05.
@@ -105,8 +106,9 @@ The FPR promise holds for mild changes and then fails abruptly:
   3 px; hazelnut only at 4 px (12–16%).
 - **Brightness / contrast** down to half: hazelnut never breaks; screw only at the last level or
   two (brightness 0.5: 22–30%; contrast 0.5: 13–22%).
-- **Memory size does not change where it breaks** (same first-break severity in most cells,
-  mixed order in the rest).
+- **Memory size does not consistently change where it breaks** (same first-break severity in
+  most cells, mixed order in the rest). Past the break it can change how badly: at JPEG quality
+  30, 29% of good hazelnuts are flagged with 100% memory against 94% with 1%.
 
 ## 5. Will it work on photos from the internet or a phone? No.
 

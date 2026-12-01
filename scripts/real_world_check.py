@@ -125,17 +125,19 @@ def main(argv=None) -> int:
         out, other = [], [c for c in cats if c != cat]
         for setting in args.settings:
             for run in sorted((scores_dir / cat / setting).glob("seed*")):
+                # The test-set lock (fair-test rule 2): load tau before reading eval/test rows.
+                taus = {a: load_threshold(run, a, args.delta).tau for a in args.alpha}
                 labels, paths = _rows(run, args.artifacts)
                 images = [load_image(args.data_dir, p) for p in paths]
                 det = load_detector(
                     args.artifacts / "banks" / run.relative_to(scores_dir.parent), args.device
                 )
-                taus = {a: load_threshold(run, a, args.delta).tau for a in args.alpha}
                 cases = {name: (f, images, labels) for name, f in TRANSFORMS.items()}
                 for o in other:  # the other category's good parts, unchanged
-                    ol, op = _rows(
-                        sorted((scores_dir / o / setting).glob("seed*"))[0], args.artifacts
-                    )
+                    o_run = sorted((scores_dir / o / setting).glob("seed*"))[0]
+                    for a in args.alpha:  # its lock too, before its rows are read
+                        load_threshold(o_run, a, args.delta)
+                    ol, op = _rows(o_run, args.artifacts)
                     goods = [
                         load_image(args.data_dir, p)
                         for p, lab in zip(op, ol, strict=True)
