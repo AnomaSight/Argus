@@ -39,7 +39,7 @@ and k\* is the smallest k that minimises R(k) over 1 ≤ k ≤ k₁₀ (d(1) is 
 
 **Why not the paper's scaling as written.** The paper's Eq. 6 divides k by k₁₀ and d(k) by d(k₁₀). We tried that first, on the support curves alone. It kept 0.563, 0.591 and 0.577 of the 10% bank on hazelnut's three seeds and 0.474, 0.473 and 0.478 on screw's, against the paper's reported 0.168 and 0.130 (Kamiya et al., 2026, Table 2). Dividing by d(k₁₀) leaves every scaled gap at 1 or more, so the curve never approaches the corner and the chosen point slides far along it. Changing the sampler, using all of hazelnut's training images or dropping the projection did not close the difference. Scaling both axes from 0 to 1 gives 0.160, 0.145 and 0.148 on hazelnut and 0.130, 0.123 and 0.128 on screw, matching the paper's reported sizes. This decision was made on 2026-11-29 from the shape of the support curves only, before any score file existed, and is logged in the protocol's change log. We cannot confirm which scaling the authors' code uses: it is not public, and we have not tested their WideResNet-101 backbone or their 10 trials.
 
-> Figure pending (P4.2): `aso_isp_ad_{LSM_2,LSM_1,ASM}.png` — the scaled curve R(k) with k\* marked, three seeds per modality. The MVTec AD versions exist: `docs/figures/aso_mvtec_ad_hazelnut.png` and `aso_mvtec_ad_screw.png`.
+Figures: `docs/figures/aso_mvtec_ad_{hazelnut,screw}.png` and `docs/figures/aso_isp_ad_{LSM_2,LSM_1,ASM}.png`, the scaled curve R(k) with k\* marked, three seeds each.
 
 ## What ASO really costs at setup
 
@@ -72,5 +72,3 @@ The stop certifies where k\* lies, not its exact value, because the scaling stil
 - **Nothing moves.** For the 4 changed runs we scored the smaller banks and compared them with full ASO under the study's reading rule. No FPR, recall or point recall moves at any target, and image AUROC is flat everywhere (the largest mean difference is 0.0008, on ASM). τ came out unchanged in every changed run. Since a smaller prefix bank can only raise scores, the early-stopped banks only add flags: at the 10% target, ASM seed 01 gained 1 false alarm and 3 detected defects.
 
 **Limits of this side study.** It is image-level only (no heatmaps were written for the early-stopped banks). The timings are CPU greedy on one laptop. It covers 15 runs, only 4 of which changed. The fit window was chosen on these same 15 support curves, so the estimate's agreement with full ASO is in-sample; the guarantee that k\* ≤ k_stop is not, because it is a proof. Early stopping is not one of the study's memory settings, and the `aso` setting is unchanged.
-
-> Figure pending (P4.2, optional): `aso_setup_time.png` — s(k\*), s(k_stop) and s(k₁₀) per run.
