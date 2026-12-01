@@ -23,7 +23,7 @@ export CATEGORY
 STEPS_CORE = splits check-splits features banks scores checks tables review baseline aso-early-stop
 STEPS_ALL = $(STEPS_CORE) stress spatial-lift
 
-.PHONY: help venv install test lint format api web data-isp data-mvtec data-check splits \
+.PHONY: help venv install test lint format api web demo data-isp data-mvtec data-check splits \
 	check-splits features banks scores run checks report tables review baseline aso-early-stop \
 	stress spatial-lift figures compare reproduce reproduce-core reproduce-hazelnut
 
@@ -33,6 +33,7 @@ help:
 	@echo "  make install              pip install -e '.[api,dev,figures]'"
 	@echo "  make test / lint / format pytest / ruff check / ruff format"
 	@echo "  make api / web            backend on :8000 / frontend dev server on :5173"
+	@echo "  make demo                 both at once, then open http://localhost:5173"
 	@echo "Data (manual: MVTec AD needs its licence accepted)"
 	@echo "  make data-isp             download ISP-AD (Zenodo, ~426 MB) into data/"
 	@echo "  make data-mvtec ARCHIVE=PATH  extract MVTec AD from the downloaded archive"
@@ -78,6 +79,10 @@ format:
 
 api:
 	$(PYTHON) -m uvicorn app.main:app --app-dir backend --reload --port 8000
+
+# The presentation demo: the API and the web app together. Ctrl-C stops both.
+demo:
+	@$(MAKE) --no-print-directory -j2 api web
 
 web:
 	cd frontend && $(if $(wildcard frontend/node_modules),,npm install && )npm run dev

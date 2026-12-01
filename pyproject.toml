@@ -20,9 +20,7 @@ dependencies = [
     "pyarrow>=14",
     "scikit-learn>=1.4",
     "pyyaml>=6.0",
-    "opencv-python-headless>=4.8",
     "pillow>=10.0",
-    "tqdm>=4.66",
 ]
 
 [project.scripts]
