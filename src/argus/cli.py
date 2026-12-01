@@ -1,7 +1,9 @@
 """The ``argus`` command. Each task adds its own subcommand; A1.2 adds ``splits``; P1.5 adds
 ``fake-scores``; P2.3 adds ``check-scores``; P2.2 adds ``report``; A1.4 adds ``features``;
 A2.3 adds ``banks``; A2.6 adds ``run``; A2.7 adds ``baseline-report``; A3.1 adds
-``run-summary``; A4.1 adds ``review-zone``.
+``run-summary``; A4.1 adds ``review-zone``; A3.2 adds ``deng-report``; A3.3 adds
+``check-nesting``; A3.4 adds ``sweep-summary``;
+A4.2 adds ``review-study``.
 
 argus splits --dataset {mvtec_ad,isp_ad} [--category NAME ...] [--seeds N ...]
              [--data-dir DIR] [--out-dir DIR] [--force] [--check]
@@ -15,6 +17,11 @@ argus baseline-report --dataset mvtec_ad [--category NAME ...] [--artifacts DIR]
 argus run-summary --dataset {mvtec_ad,isp_ad} [--category NAME ...] [--scores-dir DIR] [--out MD]
 argus review-zone --dataset D --category C [--alpha A ...] [--ratio R ...] [--delta D]
                   [--artifacts DIR]
+argus deng-report --dataset isp_ad [--category MODALITY ...] [--artifacts DIR]
+argus check-nesting --dataset D [--category NAME ...] [--scores-dir DIR] [--out MD]
+argus sweep-summary --dataset D [--category NAME ...] [--alpha A ...] [--artifacts DIR]
+argus review-study --dataset D [--category NAME ...] [--alpha A ...] [--ratio R ...]
+                   [--artifacts DIR] [--prevalence P]
 """
 
 from __future__ import annotations
@@ -471,6 +478,95 @@ def cmd_review_zone(args) -> int:
     return 0
 
 
+def cmd_deng_report(args) -> int:
+    from argus.evaluation.reproduction import build_deng_report
+
+    artifacts = args.artifacts or config.artifacts_dir()
+    try:
+        path = build_deng_report(artifacts, args.category)
+    except (FileNotFoundError, ValueError) as e:
+        print(f"error: {e}", file=sys.stderr)
+        return 1
+    print(path.with_suffix(".md").read_text())
+    print(_show(path))
+    return 0
+
+
+def cmd_check_nesting(args) -> int:
+    from argus.pipeline.nesting import NestingError, check_nesting, to_markdown
+
+    scores = args.scores_dir or config.artifacts_dir() / "scores"
+    try:
+        chains = check_nesting(scores, args.dataset, args.category)
+    except (FileNotFoundError, NestingError) as e:
+        print(f"error: {e}", file=sys.stderr)
+        return 1
+    text = to_markdown(chains, f"Nesting check: {args.dataset}")
+    print(text)
+    for c in chains:
+        for p in c["pairs"]:
+            if p["violations"]:
+                print(f"FAIL {c['category']} seed {c['seed']}: {p['pair']}: {p['violations']} "
+                      f"image(s), e.g. {', '.join(p['violating_ids'])}")  # fmt: skip
+    total = sum(c["violations"] for c in chains)
+    print(f"{len(chains)} chains, {total} violations")
+    if args.out:
+        args.out.parent.mkdir(parents=True, exist_ok=True)
+        args.out.write_text(text)
+        print(_show(args.out))
+    return 1 if total else 0
+
+
+def cmd_sweep_summary(args) -> int:
+    from argus.evaluation.report import load_targets
+    from argus.evaluation.sweep import SweepError, build_sweep_summary, categories_with_tables
+
+    artifacts = args.artifacts or config.artifacts_dir()
+    targets, _ = load_targets()
+    try:
+        cats = args.category or categories_with_tables(
+            artifacts, args.dataset, list(verify.load_config(args.dataset)["categories"])
+        )
+        for alpha in args.alpha or targets:
+            paths = build_sweep_summary(artifacts, args.dataset, cats, alpha)
+            if paths is None:
+                print(f"alpha={alpha:g}: no per-category tables (skipped by report), no summary")
+                continue
+            for p in paths:
+                print(p.with_suffix(".md").read_text())
+                print(_show(p))
+    except SweepError as e:
+        print(f"error: {e}", file=sys.stderr)
+        return 1
+    return 0
+
+
+def cmd_review_study(args) -> int:
+    from argus.calibration.review_zone import load_review_config
+    from argus.evaluation.report import load_targets
+    from argus.evaluation.review_study import ReviewStudyError, build_review_study
+
+    targets, delta = load_targets()
+    artifacts = args.artifacts or config.artifacts_dir()
+    cats = args.category or [
+        c
+        for c in verify.load_config(args.dataset)["categories"]
+        if (artifacts / "scores" / args.dataset / c).is_dir()
+    ]
+    try:
+        paths = build_review_study(
+            artifacts, args.dataset, cats, args.alpha or targets,
+            args.ratio or load_review_config()[0], delta, args.prevalence,
+        )  # fmt: skip
+    except ReviewStudyError as e:
+        print(f"error: {e}", file=sys.stderr)
+        return 1
+    for p in paths:
+        print(p.with_name(p.name.removesuffix(".csv") + ".md").read_text())
+        print(_show(p))
+    return 0
+
+
 def build_parser() -> argparse.ArgumentParser:
     ap = argparse.ArgumentParser(prog="argus", description="Argus command line")
     sub = ap.add_subparsers(dest="command", required=True, metavar="COMMAND")
@@ -668,6 +764,49 @@ def build_parser() -> argparse.ArgumentParser:
     rz.add_argument("--delta", type=float, help="default: from fpr_targets.yaml (0.05)")
     rz.add_argument("--artifacts", type=Path, help="default: $ARGUS_ARTIFACTS_DIR")
     rz.set_defaults(func=cmd_review_zone)
+
+    dg = sub.add_parser("deng-report", help="ISP-AD m100 against Deng's Table 2 PatchCore (A3.2)")
+    dg.add_argument("--dataset", required=True, choices=["isp_ad"])
+    dg.add_argument("--category", nargs="+", help="default: LSM_2 LSM_1 ASM")
+    dg.add_argument("--artifacts", type=Path, help="default: $ARGUS_ARTIFACTS_DIR")
+    dg.set_defaults(func=cmd_deng_report)
+
+    nc = sub.add_parser(
+        "check-nesting", help="smaller banks never score lower; exit 1 if so (A3.3)"
+    )
+    nc.add_argument("--dataset", required=True, choices=verify.DATASETS)
+    nc.add_argument("--category", nargs="+", help="default: every category with runs")
+    nc.add_argument("--scores-dir", type=Path, help="default: $ARGUS_ARTIFACTS_DIR/scores")
+    nc.add_argument("--out", type=Path, help="also write the markdown table here")
+    nc.set_defaults(func=cmd_check_nesting)
+
+    sw = sub.add_parser(
+        "sweep-summary", help="pooled rows and memory effects from report's tables (A3.4)"
+    )
+    sw.add_argument("--dataset", required=True, choices=verify.DATASETS)
+    sw.add_argument("--category", nargs="+", help="default: every configured category with tables")
+    sw.add_argument(
+        "--alpha", nargs="+", type=float, help="default: configs/experiments/fpr_targets.yaml"
+    )
+    sw.add_argument("--artifacts", type=Path, help="default: $ARGUS_ARTIFACTS_DIR")
+    sw.set_defaults(func=cmd_sweep_summary)
+
+    rv = sub.add_parser(
+        "review-study", help="errors caught against items reviewed, per band (A4.2)"
+    )
+    rv.add_argument("--dataset", required=True, choices=verify.DATASETS)
+    rv.add_argument("--category", nargs="+", help="default: every configured category with runs")
+    rv.add_argument(
+        "--alpha", nargs="+", type=float, help="default: configs/experiments/fpr_targets.yaml"
+    )
+    rv.add_argument(
+        "--ratio", nargs="+", type=float, help="default: configs/experiments/review_zone.yaml"
+    )
+    rv.add_argument("--artifacts", type=Path, help="default: $ARGUS_ARTIFACTS_DIR")
+    rv.add_argument(
+        "--prevalence", type=float, default=0.01, help="defect share for the per-1,000 view"
+    )
+    rv.set_defaults(func=cmd_review_study)
     return ap
 
 
