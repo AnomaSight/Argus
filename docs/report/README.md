@@ -15,12 +15,12 @@ The report is written in Markdown, one file per section, so the two authors' pul
 | 3 | `11_related_work.md` | Related work (can condense the Sem 1 literature review) | unassigned | not started |
 | 4 | `20_method_patchcore.md` | Method: datasets and splits, the PatchCore pipeline, the reproduction check | Arvind (5.1) | draft |
 | 5 | `21_method_memory_aso.md` | Method: memory settings, ASO, ASO's setup cost and early stopping | Arvind (5.1) | draft |
-| 6 | `22_method_calibration.md` | Method: calibration (Wilks) and sample-size planning | Pratyush (5.2) | not started |
+| 6 | `22_method_calibration.md` | Method: calibration (Wilks) and sample-size planning | Pratyush (5.2) | draft |
 | 7 | `40_results_isp_ad.md` | Results: ISP-AD, the reproduction of Deng and the memory sweep | Arvind (5.1) | draft |
-| 8 | `41_results_mvtec_ad.md` | Results: MVTec AD | Pratyush (5.2) | not started |
+| 8 | `41_results_mvtec_ad.md` | Results: MVTec AD | Pratyush (5.2) | draft |
 | 9 | `42_results_review_zone.md` | Results: the human review band, both datasets | Arvind (5.1) | draft |
-| 10 | `43_results_stress.md` | Results: stress tests | Pratyush (5.2) | not started |
-| 11 | `50_demo.md` | The demo | Pratyush (5.2) | not started |
+| 10 | `43_results_stress.md` | Results: stress tests | Pratyush (5.2) | draft |
+| 11 | `50_demo.md` | The demo | Pratyush (5.2) | draft |
 | 12 | `60_discussion.md` | Discussion | unassigned | not started |
 | 13 | `61_limitations.md` | Limitations (can gather the sections' "Limits" lists) | unassigned | not started |
 | 14 | `70_conclusion.md` | Conclusion | unassigned | not started |
