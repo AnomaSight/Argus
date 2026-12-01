@@ -8,7 +8,8 @@ frontend calls the backend through `/api` (contract C5).
 target (`ARGUS_ALPHA`, default 5%) are offered. Drop in an image. An animation shows what the
 model does: the image is cropped to the model's 224 × 224 view, cut into patches, each patch is
 compared with the memory bank, and the patches come back as a heatmap. The verdict is `good` or
-`defect` by the same strict rule as the study.
+`defect` by the same strict rule as the study, or `review` (send to a person) when the score
+falls inside the review band that `argus review-zone` fitted for that run (A4.1).
 
 - **The heatmap** is the model's own patch-distance map (PatchCore: nearest-neighbour distance
   per patch, bilinear upsampling, Gaussian σ = 4), drawn at 3× the model input over the same
