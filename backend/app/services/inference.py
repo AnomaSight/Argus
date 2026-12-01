@@ -15,9 +15,17 @@ from app.services.model_registry import Model
 from argus.data.transforms import get_preset
 
 MAX_BYTES = 10 * 1024 * 1024
-FORMATS = {"PNG", "JPEG", "BMP", "TIFF"}
-MEDIA_TYPES = {"image/png", "image/jpeg", "image/bmp", "image/x-ms-bmp", "image/tiff"}
-EXTENSIONS = {".png", ".jpg", ".jpeg", ".bmp", ".tif", ".tiff"}
+FORMATS = {"PNG", "JPEG", "WEBP", "AVIF", "BMP", "TIFF"}
+MEDIA_TYPES = {
+    "image/png",
+    "image/jpeg",
+    "image/webp",
+    "image/avif",
+    "image/bmp",
+    "image/x-ms-bmp",
+    "image/tiff",
+}
+EXTENSIONS = {".png", ".jpg", ".jpeg", ".webp", ".avif", ".bmp", ".tif", ".tiff"}
 UPSCALE = 3  # the view and heatmap are sent at 3x the model input (672 px for patchcore)
 
 # Transparent -> red -> orange -> pale yellow, the same scale the frontend legend draws.
@@ -36,14 +44,18 @@ def decode(data: bytes, filename: str, content_type: str) -> Image.Image:
         raise ApiError(413, "file_too_large", "The upload is over 10 MB.")
     ext = "." + filename.rsplit(".", 1)[-1].lower() if "." in filename else ""
     if content_type not in MEDIA_TYPES and ext not in EXTENSIONS:
-        raise ApiError(415, "unsupported_media_type", "Use a PNG, JPEG, BMP or TIFF image.")
+        raise ApiError(
+            415, "unsupported_media_type", "Use a PNG, JPEG, WebP, AVIF, BMP or TIFF image."
+        )
     try:
         image = Image.open(io.BytesIO(data))
         image.load()
     except (UnidentifiedImageError, OSError, ValueError) as e:
         raise ApiError(422, "invalid_image", "The file could not be decoded as an image.") from e
     if image.format not in FORMATS:
-        raise ApiError(415, "unsupported_media_type", "Use a PNG, JPEG, BMP or TIFF image.")
+        raise ApiError(
+            415, "unsupported_media_type", "Use a PNG, JPEG, WebP, AVIF, BMP or TIFF image."
+        )
     return image
 
 

@@ -613,7 +613,7 @@ The memory banks the backend can serve, sorted by `model_id`. A bank is listed o
 
 Request: `multipart/form-data` with two fields:
 
-- `image`: the image file. PNG, JPEG, BMP or TIFF, at most 10 MB.
+- `image`: the image file. PNG, JPEG, WebP, AVIF, BMP or TIFF, at most 10 MB.
 - `model_id`: one of the ids from `/models`.
 
 Response:
@@ -692,7 +692,7 @@ Every error response, including FastAPI's own request-validation errors, uses th
 | 400 | `bad_request` | A required form field is missing or malformed. |
 | 404 | `model_not_found` | `model_id` is not in `/models`. |
 | 413 | `file_too_large` | The upload is over 10 MB. |
-| 415 | `unsupported_media_type` | The file is not PNG, JPEG, BMP or TIFF. |
+| 415 | `unsupported_media_type` | The file is not PNG, JPEG, WebP, AVIF, BMP or TIFF. |
 | 422 | `invalid_image` | The file has an allowed type but cannot be decoded. |
 | 503 | `model_unavailable` | The bank or its threshold file failed to load. |
 | 500 | `internal_error` | Anything else. The message never includes a stack trace. |
