@@ -1,0 +1,134 @@
+id,file,text_as_written,value,source,locator,note
+s22-001,docs/report/22_method_calibration.md,1,1,docs/experiment_protocol.md,"Calibration: Rule (C4), the formula's 1 − α and 1 − δ",formula constant
+s22-002,docs/report/22_method_calibration.md,0.05,0.05,configs/experiments/fpr_targets.yaml,delta,δ
+s22-003,docs/report/22_method_calibration.md,95%,95,docs/experiment_protocol.md,Calibration: 95% confidence (δ = 0.05),
+s22-004,docs/report/22_method_calibration.md,100,100,docs/experiment_protocol.md,Datasets: 100 calibration images everywhere on MVTec AD,m on MVTec AD
+s22-005,docs/report/22_method_calibration.md,150,150,docs/experiment_protocol.md,"Calibration: Targets, ISP-AD (m = 150)","m on ISP-AD; also k = 150 at α = 2%, from wilks_rank(150, 0.02)"
+s22-006,docs/report/22_method_calibration.md,10%,0.1,configs/experiments/fpr_targets.yaml,targets,α
+s22-007,docs/report/22_method_calibration.md,5%,0.05,configs/experiments/fpr_targets.yaml,targets,α
+s22-008,docs/report/22_method_calibration.md,2%,0.02,configs/experiments/fpr_targets.yaml,targets,α; also 'near 2%': mean true FPR of rank 99 of 100 is 2/101 = 1.98%
+s22-009,docs/report/22_method_calibration.md,29,29,src/argus/calibration/sample_size.py,min_calibration_size(0.1),computed; checked in 5.5
+s22-010,docs/report/22_method_calibration.md,59,59,src/argus/calibration/sample_size.py,min_calibration_size(0.05),computed; checked in 5.5
+s22-011,docs/report/22_method_calibration.md,149,149,src/argus/calibration/sample_size.py,min_calibration_size(0.02),computed; checked in 5.5
+s22-012,docs/report/22_method_calibration.md,96,96,src/argus/calibration/sample_size.py,"wilks_rank(100, 0.1)[0]",computed; checked in 5.5
+s22-013,docs/report/22_method_calibration.md,97.6%,97.6,src/argus/calibration/sample_size.py,"wilks_rank(100, 0.1)[1]",computed; checked in 5.5
+s22-014,docs/report/22_method_calibration.md,142,142,src/argus/calibration/sample_size.py,"wilks_rank(150, 0.1)[0]",computed; checked in 5.5
+s22-015,docs/report/22_method_calibration.md,96.9%,96.9,src/argus/calibration/sample_size.py,"wilks_rank(150, 0.1)[1]",computed; checked in 5.5
+s22-016,docs/report/22_method_calibration.md,99,99,src/argus/calibration/sample_size.py,"wilks_rank(100, 0.05)[0]",computed; checked in 5.5
+s22-017,docs/report/22_method_calibration.md,96.3%,96.3,src/argus/calibration/sample_size.py,"wilks_rank(100, 0.05)[1]",computed; checked in 5.5
+s22-018,docs/report/22_method_calibration.md,148,148,src/argus/calibration/sample_size.py,"wilks_rank(150, 0.05)[0]",computed; checked in 5.5
+s22-019,docs/report/22_method_calibration.md,98.2%,98.2,src/argus/calibration/sample_size.py,"wilks_rank(150, 0.05)[1]",computed; checked in 5.5
+s22-020,docs/report/22_method_calibration.md,95.2%,95.2,src/argus/calibration/sample_size.py,"wilks_rank(150, 0.02)[1]",computed; checked in 5.5
+s41-001,docs/report/41_results_mvtec_ad.md,24,24,artifacts/checks/a31_run_summary.md,2 categories × 4 settings × 3 seeds,A3.1 runs
+s41-002,docs/report/41_results_mvtec_ad.md,100%,1.0,docs/experiment_protocol.md,Memory settings: m100,memory setting; also 100.0% in the table
+s41-003,docs/report/41_results_mvtec_ad.md,10%,0.1,docs/experiment_protocol.md,Memory settings: m10 / Calibration: Targets,memory setting or target
+s41-004,docs/report/41_results_mvtec_ad.md,1%,0.01,docs/experiment_protocol.md,Memory settings: m1,memory setting
+s41-005,docs/report/41_results_mvtec_ad.md,5%,0.05,docs/experiment_protocol.md,Calibration: Targets,target
+s41-006,docs/report/41_results_mvtec_ad.md,3,3,docs/experiment_protocol.md,Datasets: seeds 20260801–03,seeds
+s41-007,docs/report/41_results_mvtec_ad.md,100,100,docs/experiment_protocol.md,Datasets: 100 calibration images everywhere on MVTec AD,m
+s41-008,docs/report/41_results_mvtec_ad.md,131,131,docs/experiment_protocol.md,Datasets table: hazelnut Eval normal 91 + test good 40,FPR normals
+s41-009,docs/report/41_results_mvtec_ad.md,70,70,docs/experiment_protocol.md,Datasets table: hazelnut test defects,
+s41-010,docs/report/41_results_mvtec_ad.md,101,101,docs/experiment_protocol.md,Datasets table: screw Eval normal 60 + test good 41,FPR normals; also '5 of 101'
+s41-011,docs/report/41_results_mvtec_ad.md,119,119,docs/experiment_protocol.md,Datasets table: screw test defects,
+s41-012,docs/report/41_results_mvtec_ad.md,3.8%,,artifacts/results/mvtec_ad/hazelnut/memory_sweep_alpha0.1.csv,row: setting=m100; column: fpr,table: hazelnut m100 target 0.1
+s41-013,docs/report/41_results_mvtec_ad.md,99.5%,,artifacts/results/mvtec_ad/hazelnut/memory_sweep_alpha0.1.csv,row: setting=m100; column: recall,table: hazelnut m100 target 0.1
+s41-014,docs/report/41_results_mvtec_ad.md,1.000,,artifacts/results/mvtec_ad/hazelnut/memory_sweep_alpha0.1.csv,row: setting=m100; column: image_auroc,table: hazelnut m100 target 0.1
+s41-015,docs/report/41_results_mvtec_ad.md,613,612.5,artifacts/results/mvtec_ad/hazelnut/memory_sweep_alpha0.1.csv,"setting m100, bank_mb (612.5, rounded half up)",table: hazelnut m100 target 0.1; MB
+s41-016,docs/report/41_results_mvtec_ad.md,207,,artifacts/results/mvtec_ad/hazelnut/memory_sweep_alpha0.1.csv,row: setting=m100; column: ms_per_image,table: hazelnut m100 target 0.1
+s41-017,docs/report/41_results_mvtec_ad.md,2.8%,,artifacts/results/mvtec_ad/hazelnut/memory_sweep_alpha0.1.csv,row: setting=m1; column: fpr,table: hazelnut m1 target 0.1
+s41-018,docs/report/41_results_mvtec_ad.md,100.0%,,artifacts/results/mvtec_ad/hazelnut/memory_sweep_alpha0.1.csv,row: setting=m1; column: recall,table: hazelnut m1 target 0.1
+s41-019,docs/report/41_results_mvtec_ad.md,0.999,,artifacts/results/mvtec_ad/hazelnut/memory_sweep_alpha0.1.csv,row: setting=m1; column: image_auroc,table: hazelnut m1 target 0.1
+s41-020,docs/report/41_results_mvtec_ad.md,6,,artifacts/results/mvtec_ad/hazelnut/memory_sweep_alpha0.1.csv,row: setting=m1; column: bank_mb,table: hazelnut m1 target 0.1; MB
+s41-021,docs/report/41_results_mvtec_ad.md,37,,artifacts/results/mvtec_ad/hazelnut/memory_sweep_alpha0.1.csv,row: setting=m1; column: ms_per_image,table: hazelnut m1 target 0.1
+s41-022,docs/report/41_results_mvtec_ad.md,0.8%,,artifacts/results/mvtec_ad/hazelnut/memory_sweep_alpha0.05.csv,row: setting=m100; column: fpr,table: hazelnut m100 target 0.05
+s41-023,docs/report/41_results_mvtec_ad.md,97.1%,,artifacts/results/mvtec_ad/hazelnut/memory_sweep_alpha0.05.csv,row: setting=m100; column: recall,table: hazelnut m100 target 0.05
+s41-024,docs/report/41_results_mvtec_ad.md,1.000,,artifacts/results/mvtec_ad/hazelnut/memory_sweep_alpha0.05.csv,row: setting=m100; column: image_auroc,table: hazelnut m100 target 0.05
+s41-025,docs/report/41_results_mvtec_ad.md,613,612.5,artifacts/results/mvtec_ad/hazelnut/memory_sweep_alpha0.05.csv,"setting m100, bank_mb (612.5, rounded half up)",table: hazelnut m100 target 0.05; MB
+s41-026,docs/report/41_results_mvtec_ad.md,207,,artifacts/results/mvtec_ad/hazelnut/memory_sweep_alpha0.05.csv,row: setting=m100; column: ms_per_image,table: hazelnut m100 target 0.05
+s41-027,docs/report/41_results_mvtec_ad.md,0.8%,,artifacts/results/mvtec_ad/hazelnut/memory_sweep_alpha0.05.csv,row: setting=m1; column: fpr,table: hazelnut m1 target 0.05
+s41-028,docs/report/41_results_mvtec_ad.md,94.3%,,artifacts/results/mvtec_ad/hazelnut/memory_sweep_alpha0.05.csv,row: setting=m1; column: recall,table: hazelnut m1 target 0.05
+s41-029,docs/report/41_results_mvtec_ad.md,0.999,,artifacts/results/mvtec_ad/hazelnut/memory_sweep_alpha0.05.csv,row: setting=m1; column: image_auroc,table: hazelnut m1 target 0.05
+s41-030,docs/report/41_results_mvtec_ad.md,6,,artifacts/results/mvtec_ad/hazelnut/memory_sweep_alpha0.05.csv,row: setting=m1; column: bank_mb,table: hazelnut m1 target 0.05; MB
+s41-031,docs/report/41_results_mvtec_ad.md,37,,artifacts/results/mvtec_ad/hazelnut/memory_sweep_alpha0.05.csv,row: setting=m1; column: ms_per_image,table: hazelnut m1 target 0.05
+s41-032,docs/report/41_results_mvtec_ad.md,5.0%,,artifacts/results/mvtec_ad/screw/memory_sweep_alpha0.1.csv,row: setting=m100; column: fpr,table: screw m100 target 0.1
+s41-033,docs/report/41_results_mvtec_ad.md,83.8%,,artifacts/results/mvtec_ad/screw/memory_sweep_alpha0.1.csv,row: setting=m100; column: recall,table: screw m100 target 0.1
+s41-034,docs/report/41_results_mvtec_ad.md,0.967,,artifacts/results/mvtec_ad/screw/memory_sweep_alpha0.1.csv,row: setting=m100; column: image_auroc,table: screw m100 target 0.1
+s41-035,docs/report/41_results_mvtec_ad.md,490,,artifacts/results/mvtec_ad/screw/memory_sweep_alpha0.1.csv,row: setting=m100; column: bank_mb,table: screw m100 target 0.1; MB
+s41-036,docs/report/41_results_mvtec_ad.md,194,,artifacts/results/mvtec_ad/screw/memory_sweep_alpha0.1.csv,row: setting=m100; column: ms_per_image,table: screw m100 target 0.1
+s41-037,docs/report/41_results_mvtec_ad.md,4.3%,,artifacts/results/mvtec_ad/screw/memory_sweep_alpha0.1.csv,row: setting=m10; column: fpr,table: screw m10 target 0.1
+s41-038,docs/report/41_results_mvtec_ad.md,74.2%,,artifacts/results/mvtec_ad/screw/memory_sweep_alpha0.1.csv,row: setting=m10; column: recall,table: screw m10 target 0.1
+s41-039,docs/report/41_results_mvtec_ad.md,0.963,,artifacts/results/mvtec_ad/screw/memory_sweep_alpha0.1.csv,row: setting=m10; column: image_auroc,table: screw m10 target 0.1
+s41-040,docs/report/41_results_mvtec_ad.md,49,,artifacts/results/mvtec_ad/screw/memory_sweep_alpha0.1.csv,row: setting=m10; column: bank_mb,table: screw m10 target 0.1; MB
+s41-041,docs/report/41_results_mvtec_ad.md,51,,artifacts/results/mvtec_ad/screw/memory_sweep_alpha0.1.csv,row: setting=m10; column: ms_per_image,table: screw m10 target 0.1
+s41-042,docs/report/41_results_mvtec_ad.md,4.0%,,artifacts/results/mvtec_ad/screw/memory_sweep_alpha0.1.csv,row: setting=m1; column: fpr,table: screw m1 target 0.1
+s41-043,docs/report/41_results_mvtec_ad.md,59.7%,,artifacts/results/mvtec_ad/screw/memory_sweep_alpha0.1.csv,row: setting=m1; column: recall,table: screw m1 target 0.1
+s41-044,docs/report/41_results_mvtec_ad.md,0.917,,artifacts/results/mvtec_ad/screw/memory_sweep_alpha0.1.csv,row: setting=m1; column: image_auroc,table: screw m1 target 0.1
+s41-045,docs/report/41_results_mvtec_ad.md,5,,artifacts/results/mvtec_ad/screw/memory_sweep_alpha0.1.csv,row: setting=m1; column: bank_mb,table: screw m1 target 0.1; MB
+s41-046,docs/report/41_results_mvtec_ad.md,38,,artifacts/results/mvtec_ad/screw/memory_sweep_alpha0.1.csv,row: setting=m1; column: ms_per_image,table: screw m1 target 0.1
+s41-047,docs/report/41_results_mvtec_ad.md,3.0%,,artifacts/results/mvtec_ad/screw/memory_sweep_alpha0.05.csv,row: setting=m100; column: fpr,table: screw m100 target 0.05
+s41-048,docs/report/41_results_mvtec_ad.md,63.9%,,artifacts/results/mvtec_ad/screw/memory_sweep_alpha0.05.csv,row: setting=m100; column: recall,table: screw m100 target 0.05
+s41-049,docs/report/41_results_mvtec_ad.md,0.967,,artifacts/results/mvtec_ad/screw/memory_sweep_alpha0.05.csv,row: setting=m100; column: image_auroc,table: screw m100 target 0.05
+s41-050,docs/report/41_results_mvtec_ad.md,490,,artifacts/results/mvtec_ad/screw/memory_sweep_alpha0.05.csv,row: setting=m100; column: bank_mb,table: screw m100 target 0.05; MB
+s41-051,docs/report/41_results_mvtec_ad.md,194,,artifacts/results/mvtec_ad/screw/memory_sweep_alpha0.05.csv,row: setting=m100; column: ms_per_image,table: screw m100 target 0.05
+s41-052,docs/report/41_results_mvtec_ad.md,48,48,artifacts/checks/a31_run_summary.md,24 runs × 2 targets,category × setting × seed × target
+s41-053,docs/report/41_results_mvtec_ad.md,5.9%,,artifacts/results/mvtec_ad/screw/memory_sweep_alpha0.1_seeds.csv,row: all; column: fpr; agg: max,highest seed FPR at 10%
+s41-054,docs/report/41_results_mvtec_ad.md,4.95%,,artifacts/results/mvtec_ad/screw/memory_sweep_alpha0.05_seeds.csv,row: all; column: fpr; agg: max,highest seed FPR at 5%
+s41-055,docs/report/41_results_mvtec_ad.md,5,5,artifacts/results/mvtec_ad/screw/memory_sweep_alpha0.05_seeds.csv,highest fpr × 101 good screws,5 of 101
+s41-056,docs/report/41_results_mvtec_ad.md,613,612.5,artifacts/results/mvtec_ad/hazelnut/memory_sweep_alpha0.1.csv,"setting m100, bank_mb (612.5, rounded half up)",finding 2
+s41-057,docs/report/41_results_mvtec_ad.md,5.5,5.5,artifacts/results/mvtec_ad/hazelnut/memory_sweep_alpha0.1.csv,ms_per_image m100 / m1 (206.6 / 37.4),speed-up
+s41-058,docs/report/41_results_mvtec_ad.md,0.004,0.004,artifacts/results/mvtec_ad/screw/memory_sweep_alpha0.1.csv,image_auroc m100 − m10 (0.967 − 0.963),
+s41-059,docs/report/41_results_mvtec_ad.md,10,9.6,artifacts/results/mvtec_ad/screw/memory_sweep_alpha0.1.csv,recall m100 − m10 in points (83.8 − 74.2),'10 points'
+s41-060,docs/report/41_results_mvtec_ad.md,83.8%,,artifacts/results/mvtec_ad/screw/memory_sweep_alpha0.1.csv,row: setting=m100; column: recall,finding 3
+s41-061,docs/report/41_results_mvtec_ad.md,74.2%,,artifacts/results/mvtec_ad/screw/memory_sweep_alpha0.1.csv,row: setting=m10; column: recall,finding 3
+s41-062,docs/report/41_results_mvtec_ad.md,0.05,0.050,artifacts/results/mvtec_ad/screw/memory_sweep_alpha0.1.csv,image_auroc m100 − m1 (0.967 − 0.917),AUROC drop at 1%
+s41-063,docs/report/41_results_mvtec_ad.md,24,24.1,artifacts/results/mvtec_ad/screw/memory_sweep_alpha0.1.csv,recall m100 − m1 in points (83.8 − 59.7),'24 points'
+s41-064,docs/report/41_results_mvtec_ad.md,97,97.1,docs/key_numbers.md,"section 3: hazelnut 100%, target 5%, paired",spatial lift (P4.5); source table not in Arvind's artifacts copy
+s41-065,docs/report/41_results_mvtec_ad.md,35%,35.5,docs/key_numbers.md,"section 3: hazelnut 100%, crossed (35.5% / 34.9%)",chance; source table not in Arvind's artifacts copy
+s41-066,docs/report/41_results_mvtec_ad.md,74%,74.2,docs/key_numbers.md,"section 3: screw 100%, target 10%, paired",spatial lift; '74%' also = seed max of screw m100 recall at 5% (73.9%)
+s41-067,docs/report/41_results_mvtec_ad.md,74%,,artifacts/results/mvtec_ad/screw/memory_sweep_alpha0.05_seeds.csv,row: setting=m100; column: recall; agg: max,'varies 45–74%'
+s41-068,docs/report/41_results_mvtec_ad.md,4%,4.3,docs/key_numbers.md,"section 3: screw 100%, target 10%, crossed",chance; source table not in Arvind's artifacts copy
+s41-069,docs/report/41_results_mvtec_ad.md,0.001,0.001,docs/key_numbers.md,section 3: every permutation test p < 0.001,source table not in Arvind's artifacts copy
+s41-070,docs/report/41_results_mvtec_ad.md,45,,artifacts/results/mvtec_ad/screw/memory_sweep_alpha0.05_seeds.csv,row: setting=m100; column: recall; agg: min; scale: 100,'varies 45–74%'
+s41-071,docs/report/41_results_mvtec_ad.md,52%,52.2,docs/key_numbers.md,"section 2: screw thread side, 100% memory, 10% target",per-type recall; source table not in Arvind's artifacts copy
+s41-072,docs/report/41_results_mvtec_ad.md,30%,30.4,docs/key_numbers.md,"section 2: screw thread side, 100% memory, 5% target",source table not in Arvind's artifacts copy
+s41-073,docs/report/41_results_mvtec_ad.md,81%,80.6,docs/key_numbers.md,"section 2: screw manipulated front, 100% memory, 10% target",source table not in Arvind's artifacts copy
+s41-074,docs/report/41_results_mvtec_ad.md,50%,50.0,docs/key_numbers.md,"section 2: screw manipulated front, 100% memory, 5% target",source table not in Arvind's artifacts copy
+s41-075,docs/report/41_results_mvtec_ad.md,100.0%,,artifacts/results/mvtec_ad/hazelnut/memory_sweep_alpha0.1.csv,row: setting=m1; column: recall,table
+s43-001,docs/report/43_results_stress.md,0.9,0.9,configs/experiments/stress.yaml,"brightness / contrast factors, severity 1",
+s43-002,docs/report/43_results_stress.md,0.5,0.5,configs/experiments/stress.yaml,"brightness / contrast factor, severity 5; blur radius, severity 1",
+s43-003,docs/report/43_results_stress.md,4,4,configs/experiments/stress.yaml,"blur radius, severity 5 (px)",
+s43-004,docs/report/43_results_stress.md,90,90,configs/experiments/stress.yaml,"JPEG quality, severity 1",
+s43-005,docs/report/43_results_stress.md,10,10,configs/experiments/stress.yaml,"JPEG quality, severity 5",
+s43-006,docs/report/43_results_stress.md,480,480,docs/results.md,"Stress tests (P4.1): Runs, 480 stress folders",source table not in Arvind's artifacts copy
+s43-007,docs/report/43_results_stress.md,50,50,configs/experiments/stress.yaml,"JPEG quality, severity 3",
+s43-008,docs/report/43_results_stress.md,4.6%,4.6,docs/results.md,"Stress tests (P4.1): Readings 1, JPEG quality 50 at or below 4.6% FPR",source table not in Arvind's artifacts copy
+s43-009,docs/report/43_results_stress.md,10%,0.1,configs/experiments/fpr_targets.yaml,targets,target; also '10% memory' (m10)
+s43-010,docs/report/43_results_stress.md,30,30,configs/experiments/stress.yaml,"JPEG quality, severity 4",
+s43-011,docs/report/43_results_stress.md,29,0.29,docs/results.md,"Stress tests (P4.1): Readings 1, hazelnut JPEG 30, FPR 0.29–0.94",source table not in Arvind's artifacts copy
+s43-012,docs/report/43_results_stress.md,94%,0.94,docs/results.md,"Stress tests (P4.1): Readings 1 and 3, hazelnut JPEG 30, max FPR / m1 0.94",source table not in Arvind's artifacts copy
+s43-013,docs/report/43_results_stress.md,30,0.30,docs/results.md,"Stress tests (P4.1): Readings 1, screw JPEG 30, FPR 0.30–0.44",source table not in Arvind's artifacts copy
+s43-014,docs/report/43_results_stress.md,44%,0.44,docs/results.md,"Stress tests (P4.1): Readings 1, screw JPEG 30, FPR 0.30–0.44",source table not in Arvind's artifacts copy
+s43-015,docs/report/43_results_stress.md,1,1,configs/experiments/stress.yaml,"blur radius, severity 2 (px)",
+s43-016,docs/report/43_results_stress.md,2,2,configs/experiments/stress.yaml,"blur radius, severity 3 (px)",screw blur first exceeds at severity 3
+s43-017,docs/report/43_results_stress.md,3,3,configs/experiments/stress.yaml,"blur radius, severity 4 (px)",screw m10 blur first exceeds at severity 4
+s43-018,docs/report/43_results_stress.md,29%,0.29,docs/results.md,"Stress tests (P4.1): Readings 3, hazelnut JPEG 30, m100 0.29",source table not in Arvind's artifacts copy
+s43-019,docs/report/43_results_stress.md,1%,0.01,docs/experiment_protocol.md,Memory settings: m1,memory setting
+s43-020,docs/report/43_results_stress.md,100%,1.00,docs/key_numbers.md,"section 5: white / wood background, other object",real-world check; source table not in Arvind's artifacts copy
+s43-021,docs/report/43_results_stress.md,25%,1.25,docs/key_numbers.md,section 5: zoom in 1.25,
+s43-022,docs/report/43_results_stress.md,88,88.1,docs/key_numbers.md,"section 5, target 10%, screw 100% memory: rotate 90 88.1%, warm lighting 88.4%","88–100%: flip 94.7, rotate 90 88.1, zoom in 100.0, warm 88.4; source table not in Arvind's artifacts copy"
+s43-023,docs/report/43_results_stress.md,5,5,configs/experiments/stress.yaml,five severities each,'five levels' is a word; 5 = blur 4 px severity
+s50-001,docs/report/50_demo.md,10%,0.1,docs/experiment_protocol.md,Memory settings: m10,example model label
+s50-002,docs/report/50_demo.md,5%,0.05,backend/app/services/model_registry.py,ALPHA default ARGUS_ALPHA 0.05,
+s50-003,docs/report/50_demo.md,224,224,src/argus/data/transforms.py,patchcore preset: centre crop 224,
+s50-004,docs/report/50_demo.md,4,4,src/argus/scoring/heatmap.py,SIGMA = 4,
+s50-005,docs/report/50_demo.md,3,3,frontend/src/pages/InspectPage.tsx,comment: the view is 3x the input,
+s50-006,docs/report/50_demo.md,1.6,1.6,PR #110,Pratyush's timing of the running demo,measured on a laptop; no file
+s50-007,docs/report/50_demo.md,0.5,0.5,PR #110,Pratyush's timing of the running demo,measured on a laptop; no file
+s50-008,docs/report/50_demo.md,0.1,0.1,PR #110,Pratyush's timing of the running demo,measured on a laptop; no file
+s50-009,docs/report/50_demo.md,0.2,0.2,PR #110,Pratyush's timing of the running demo,measured on a laptop; no file
+s50-010,docs/report/50_demo.md,100%,1.0,docs/experiment_protocol.md,Memory settings: m100,the 100% bank
+s50-011,docs/report/50_demo.md,"156,800",156800,artifacts/scores/mvtec_ad/hazelnut/m100/seed20260801/run.json,coreset_size,also visible in demo_inspect_crack.jpg
+s50-012,docs/report/50_demo.md,2.554,2.5536,artifacts/scores/mvtec_ad/hazelnut/m100/seed20260801/scores.parquet,image_id=mvtec_ad/hazelnut/test/crack/000; score,also in demo_verdict.jpg
+s50-013,docs/report/50_demo.md,2.134,2.1340,artifacts/scores/mvtec_ad/hazelnut/m100/seed20260801/thresholds/alpha0.05_delta0.05.json,tau,also in demo_verdict.jpg
+s50-014,docs/report/50_demo.md,1.635,1.635,docs/figures/demo_review.jpg,Threshold τ after moving the slider,screenshot
+s50-015,docs/report/50_demo.md,1.643,1.643,docs/figures/demo_review.jpg,Score,screenshot; band 1.612–1.659

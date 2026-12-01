@@ -12,7 +12,8 @@ the memory bank never saw (the `calib` role, C1). Score them, sort the scores, a
 
   P(Binomial(m, 1 − α) ≤ k − 1) ≥ 1 − δ.
 
-This is Wilks' one-sided distribution-free tolerance limit, the rule Deng et al. use. If new good
+This is Wilks' one-sided distribution-free tolerance limit (Wilks, 1941), the rule Deng (2026, a
+preprint) uses. If new good
 images come from the same conditions as the calibration images, then with probability at least
 1 − δ the true FPR of `score > τ` is at most α. Nothing is assumed about the score distribution:
 the guarantee comes from the ranks alone. δ = 0.05 (95% confidence) everywhere.
