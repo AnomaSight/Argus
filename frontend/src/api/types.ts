@@ -36,16 +36,6 @@ export interface InspectResponse {
   latency_ms: number;
 }
 
-export type Cell = string | number | null;
-
-export interface ResultTable {
-  name: string;
-  columns: string[];
-  rows: Cell[][];
-}
-
-export type ResultsResponse = ResultTable[];
-
 export type ErrorCode =
   | "bad_request"
   | "model_not_found"

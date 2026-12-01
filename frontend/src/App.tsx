@@ -1,19 +1,16 @@
 import HowItWorksPage from "./pages/HowItWorksPage";
 import InspectPage from "./pages/InspectPage";
-import ResultsPage from "./pages/ResultsPage";
 import { Link, usePath } from "./router";
 
 const PAGES: Record<string, () => React.JSX.Element> = {
   "/": InspectPage,
   "/inspect": InspectPage,
   "/how": HowItWorksPage,
-  "/results": ResultsPage,
 };
 
 const DOCK: [string, string][] = [
   ["/", "Inspect"],
   ["/how", "How it works"],
-  ["/results", "Results"],
 ];
 
 export default function App() {

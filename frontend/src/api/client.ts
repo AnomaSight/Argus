@@ -2,7 +2,6 @@ import type {
   ApiError,
   InspectResponse,
   ModelsResponse,
-  ResultsResponse,
 } from "./types";
 
 const BASE = "/api";
@@ -30,5 +29,3 @@ export function inspect(image: File, modelId: string): Promise<InspectResponse> 
   form.append("model_id", modelId);
   return call("/inspect", { method: "POST", body: form });
 }
-
-export const getResults = (): Promise<ResultsResponse> => call("/results");
