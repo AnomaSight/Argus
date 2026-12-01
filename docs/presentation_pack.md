@@ -118,9 +118,14 @@ Images scoring near τ go to a person. Width r = 2 is what the demo uses (fixed 
 
 ## 11. Live demo (2–3 minutes)
 
-Start it with `make api` and `make web` (open <http://localhost:5173>), or with `docker compose up --build`
-(<http://localhost:8080>). Photos are in `demo_images/` (rebuild with `scripts/demo_images.sh`). The demo serves
-seed 20260801 at a 5% target with a review band of r = 2. The verdicts below come from that run's score files.
+Start it with `make demo` and open <http://localhost:5173>. That runs the API on :8000 and the web app
+together, and Ctrl-C stops both. Docker is not installed on the demo laptop, so skip `docker compose`.
+Everything works offline: the WideResNet-50 weights are cached and the fonts are bundled.
+Photos are in `demo_images/`. The page opens on hazelnut, 100% memory, seed 20260801, which
+is the run below (5% target, review band r = 2).
+
+**Before the judges arrive, inspect one photo once.** The first inspection loads the model
+(about 1.5 s); after that each photo takes 0.15–0.3 s.
 
 1. **Hazelnut, 100% memory, `hazelnut_crack_000.png`:** **Defect**, score 2.554 against
    τ 2.134. The heatmap lands on the crack.
