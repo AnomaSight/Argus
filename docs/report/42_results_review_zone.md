@@ -53,7 +53,7 @@ The measures were fixed with the rule (A4.1), and the analysis rules were commit
 
 α = 10%, full memory, pooled over the categories; mean over 3 seeds. Sources: `artifacts/results/review_zone/{mvtec_ad,isp_ad}/review_zone_alpha0.1.csv`. Seed ranges and Wilson intervals are in the appendix.
 
-> Figure pending (P4.2): `review_zone_{mvtec_ad,isp_ad}_pooled_alpha0.1.png` — misses caught and false alarms caught against the share of good images reviewed, for r = 1 → 3, one line per memory setting.
+Figures: `docs/figures/review_{mvtec_ad,isp_ad}_alpha0.1.png` (and the other targets): misses caught against the share of good images reviewed, for r = 1 → 3, one line per memory setting, per category and pooled. False alarms caught is in the table, not the figure.
 
 - At r = 2 on ISP-AD, the band catches about half of the misses (0.511) while reviewing 0.131 of good images, and the remaining miss rate falls from 0.343 to 0.170.
 - On MVTec AD the same band catches more of the misses (0.640 at r = 2) at a lower review load (0.078).

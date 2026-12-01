@@ -51,7 +51,7 @@ What had been seen before the rule: the `m100` results at α = 10% (the comparis
 
 Pooled over the three modalities, at α = 10%: mean (min–max) over 3 seeds. Source: `artifacts/results/isp_ad/memory_sweep_pooled_alpha0.1.csv`. Setup is the greedy time to reach the bank's size; for `aso` the real cost is greater (`21_method_memory_aso.md`).
 
-> Figure pending (P4.2): `memory_isp_ad_pooled_alpha0.1.png` — FPR, recall, point recall and image AUROC against memory setting, pooled, with seed ranges and the target line; and `memory_isp_ad_{LSM_2,LSM_1,ASM}_alpha0.1.png` per modality.
+Figures: `docs/figures/memory_isp_ad_pooled_alpha{0.1,0.05,0.02}.png` (pooled) and `docs/figures/memory_isp_ad_{LSM_2,LSM_1,ASM}_alpha{0.1,0.05,0.02}.png` (per modality): FPR, recall, point recall and image AUROC against memory setting, with seed ranges and the target line.
 
 **1. The FPR promise holds everywhere.** All 36 per-modality rows (3 modalities × 4 settings × 3 targets) and all 12 pooled rows meet their target (mean FPR ≤ α), and none clearly breaks it (no row where even the lowest per-seed Wilson lower bound is above α). **No FPR moves** for any setting at any target. Pooled mean FPR stays between 0.057 and 0.067 at α = 10%. Single seeds may sit above α, and one does: LSM-1 `m1` reaches 0.110 on one seed at α = 10%. That is allowed, because the guarantee is over repeated calibration draws, and each seed's FPR is itself an estimate on 200 images.
 

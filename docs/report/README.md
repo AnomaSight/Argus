@@ -59,13 +59,13 @@ The layout was proposed in 5.1 (#51) and agreed with Pratyush. Datasets and spli
 
 ## Figures these sections need (for P4.2)
 
-Proposed names follow `make_figures.py`'s pattern. Status as of 2026-12-01.
+Proposed names follow `make_figures.py`'s pattern. Status as of 2026-12-01, after #124 and #128.
 
 | File (in `docs/figures/`) | What it shows | From | Used in | Status |
 |---|---|---|---|---|
-| `memory_isp_ad_pooled_alpha0.1.png` | FPR, recall, point recall and image AUROC against memory setting, pooled over the three ISP-AD modalities, with seed ranges and the target line | `artifacts/results/isp_ad/memory_sweep_pooled_alpha0.1.csv` | `40_results_isp_ad.md` | pending: `make_figures.py` globs only per-category CSVs |
-| `memory_isp_ad_{LSM_2,LSM_1,ASM}_alpha0.1.png` | The same per modality | `artifacts/results/isp_ad/{modality}/memory_sweep_alpha0.1.csv` | `40_results_isp_ad.md` | pending: the function exists, not yet run on ISP-AD |
-| `aso_isp_ad_{LSM_2,LSM_1,ASM}.png` | ASO's min-max curve R(k) with k\* marked, three seeds | `artifacts/banks/isp_ad/*/aso/seed*/aso_curve.csv` | `21_method_memory_aso.md` | pending: the function exists, not yet run on ISP-AD |
+| `memory_isp_ad_pooled_alpha0.1.png` | FPR, recall, point recall and image AUROC against memory setting, pooled over the three ISP-AD modalities, with seed ranges and the target line | `artifacts/results/isp_ad/memory_sweep_pooled_alpha0.1.csv` | `40_results_isp_ad.md` | exists (all three targets) |
+| `memory_isp_ad_{LSM_2,LSM_1,ASM}_alpha0.1.png` | The same per modality | `artifacts/results/isp_ad/{modality}/memory_sweep_alpha0.1.csv` | `40_results_isp_ad.md` | exists (all three targets) |
+| `aso_isp_ad_{LSM_2,LSM_1,ASM}.png` | ASO's min-max curve R(k) with k\* marked, three seeds | `artifacts/banks/isp_ad/*/aso/seed*/aso_curve.csv` | `21_method_memory_aso.md` | exists |
 | `aso_mvtec_ad_{hazelnut,screw}.png` | The same on MVTec AD | `artifacts/banks/mvtec_ad/*/aso/seed*/aso_curve.csv` | `21_method_memory_aso.md` | exists |
-| `review_zone_{mvtec_ad,isp_ad}_pooled_alpha0.1.png` | Misses caught and false alarms caught against the normal review rate, for r = 1 → 3, one line per memory setting | `artifacts/results/review_zone/{dataset}/review_zone_alpha0.1.csv` | `42_results_review_zone.md` | pending: no function yet |
-| `aso_setup_time.png` (optional) | s(k\*), s(k_stop) and s(k₁₀) per run | `artifacts/results/aso_early_stop/{dataset}_curves.csv` | `21_method_memory_aso.md` | pending: no function yet |
+| `review_{mvtec_ad,isp_ad}_alpha0.1.png` | Misses caught against the normal review rate, for r = 1 → 3, one line per memory setting, per category and pooled | `artifacts/results/review_zone/{dataset}/review_zone_alpha0.1.csv` | `42_results_review_zone.md` | exists (false alarms caught is in the table only) |
+| `aso_setup_time.png` (optional) | s(k\*), s(k_stop) and s(k₁₀) per run | `artifacts/results/aso_early_stop/{dataset}_curves.csv` | `21_method_memory_aso.md` | not made: the section's table gives the same numbers |
